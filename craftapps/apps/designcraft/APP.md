@@ -5,7 +5,7 @@ writes `.designcraft`, IDML, PDF (including PDF/X) and EPUB. Use InDesign's voca
 
 - **Port:** only with `--control`, so `craft.py designcraft launch`; no token. If it's running without a port, it has to be saved, quit and relaunched: ask.
 - **Grouping:** steps one by one, one undo entry each. `script.run {text}` takes a JSON array of `{command, params}` (or `command.id {json}` lines) with `$N.path` references, and refuses the whole script before running if a command or parameter is wrong.
-- **Surface:** `craft.py designcraft families`. Sweep of 0.18.0: 745 commands, 505 run or refuse with a stated reason on a scratch page, 240 skipped for outside effects, none hung.
+- **Surface:** `craft.py designcraft families`. Sweep of 0.20.1: 745 commands, 505 run or refuse with a stated reason on a scratch page, 240 skipped for outside effects, none hung.
 - **Upstream agent guide:** `craft.py designcraft docs` fetches `agents.md`, worth reading for data merge, books and alternates.
 
 ## How a document works
@@ -82,7 +82,7 @@ designcraft-cli commands FILTER; designcraft-cli describe COMMAND; designcraft-c
 designcraft-cli app --port P COMMAND JSON      # send one command to a running app
 ```
 
-In `/Applications/DesignCraft.app/Contents/MacOS/` on macOS.
+In `/Applications/DesignCraft.app/Contents/MacOS/` on macOS. Its catalogue (555 commands in 0.20.1) leaves out the GUI-only ones: dialogs and panels (`app.*Dialog`, `app.*Panel`), `view.*`, `window.*`, `help.*`, `fit.*` and `color.apply*`.
 
 ## Teaching fundamentals
 
