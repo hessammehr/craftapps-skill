@@ -107,14 +107,26 @@ beyond commands (`ui.click`, `ui.drag`, `ui.scroll`, `ui.zoom`, `ui.screenshot`,
 
 ## Headless
 
-Untested here: `soundcraft-cli` ships separately on macOS (`soundcraft-cli-<ver>-macos-universal.zip` in the GitHub release) and wasn't
-installed. Upstream documents:
+`soundcraft-cli` ships separately on macOS (`soundcraft-cli-<ver>-macos-universal.zip` in the GitHub release), installed at
+`~/.local/bin/soundcraft-cli` by `update_craft_cli.py soundcraft`. No window and no audio device. Its catalogue is the app's minus the 70
+window-only commands (`window.*`, `ui.*`, `view.*` panels).
 
 ```bash
-soundcraft-cli run --demo --cmd 'mix.volume={"track":"Kick","db":-6}' --bounce out.wav    # load, edit, bounce, no window or audio device
-soundcraft-cli commands [--json]                                                           # the catalogue
-soundcraft-cli mcp --automation-read-root DIR --automation-write-root DIR                  # MCP on stdio, confined to those folders
+soundcraft-cli run --demo --cmd 'mix.volume={"tracks":["Kick"],"db":-6}' --bounce out.wav --start 10 --end 16   # load, edit, bounce
+soundcraft-cli script job.txt --demo --bounce s.wav --start 10 --end 16 --save s.scraft   # one `ID JSON` per line; # comments
+soundcraft-cli info s.scraft; soundcraft-cli info out.wav                  # session summary (text); audio format (JSON)
+soundcraft-cli convert in.wav out.wav --bit-depth 16 --rate 44100 --normalize   # normalize: peak to -0.1 dBFS
+soundcraft-cli commands --json; soundcraft-cli describe mix.volume         # the catalogue; one command
+soundcraft-cli mcp --automation-read-root DIR --automation-write-root DIR  # MCP on stdio, confined to those folders
 ```
+
+All tested on 0.20.1 (bounces measured). Each `run`/`script` prints one JSON line per command, then the bounce's peak, true peak and LUFS.
+- **Give the bounce both `--start` and `--end`.** Without `--start` it starts at the session's cursor (9.23 s in the demo), so `--end 6`
+  alone gave a 3.2 s file of the wrong part. Without either, the whole session.
+- **MCP `bounce_mix {path, start, end}`: a bare number is samples**, so `start: 10` means sample 10. Pass time strings (`"0:10"`).
+- MCP tools: `new_session {template: "demo"}`, `open_session`, `execute {command, params}`, `batch {calls}`, `import_audio`, `bounce_mix`,
+  `save_session {path, replace}` (refuses to overwrite without `replace: true`), `inspect_session`. Reads and writes outside the roots are
+  refused ("automation path rejected").
 
 `soundcraft-cli app --port P …` and `mcp --connect P` drive a running app: don't use them on the person's app without asking.
 
