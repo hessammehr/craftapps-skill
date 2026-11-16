@@ -75,7 +75,12 @@ photocraft-cli run in.png --cmd filter.blur.gaussianBlur --params '{"radius": 4}
 photocraft-cli info in.png                                                                        # document JSON
 photocraft-cli batch …; photocraft-cli convert a.psd b.png; photocraft-cli droplet …; photocraft-cli commands
 photocraft-cli serve --port P                                                                     # a headless session on the same protocol, with `batch`, `doc.place`, `doc.render`
+photocraft-cli mcp --automation-read-root DIR --automation-write-root DIR                         # MCP on stdio, headless; tested on 0.23.1
 ```
+
+MCP tools include `doc_open`, `command_run {id, params}`, `command_batch`, `doc_export`, `doc_inspect`, `render_preview`. Paths outside the roots
+are refused ("automation path rejected"). **`--bridge PORT`, or `PHOTOCRAFT_CONTROL_PORT` in the environment, drives a running app instead**:
+don't use it on the person's app without asking.
 
 In `/Applications/PhotoCraft.app/Contents/MacOS/` on macOS. `serve` has the `doc.*` file methods the GUI channel lacks. Its method list differs: send `methods`.
 

@@ -80,7 +80,12 @@ designcraft-cli run --cmd 'file.new={"preset":"A4"}' --cmd 'frame.create={"rect"
 designcraft-cli script job.json --in in.designcraft --save out.designcraft --export out.pdf
 designcraft-cli commands FILTER; designcraft-cli describe COMMAND; designcraft-cli validate-pdf out.pdf --standard x4
 designcraft-cli app --port P COMMAND JSON      # send one command to a running app
+designcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, own engine; tested on 0.20.1
 ```
+
+MCP tools include `new_document`, `open_document`, `execute {command, params}`, `batch`, `set_story_text {story, text}`, `export_png`,
+`render_page`, `save_document`. Paths outside the roots are refused. **`mcp --connect PORT` drives a running app and isn't confined by the
+roots**: don't use it on the person's app without asking.
 
 In `/Applications/DesignCraft.app/Contents/MacOS/` on macOS. Its catalogue (555 commands in 0.20.1) leaves out the GUI-only ones: dialogs and panels (`app.*Dialog`, `app.*Panel`), `view.*`, `window.*`, `help.*`, `fit.*` and `color.apply*`.
 
