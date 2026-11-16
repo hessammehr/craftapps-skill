@@ -5,7 +5,7 @@
 # ///
 """Send every command of an app's catalogue to a scratch document in an ISOLATED instance and classify the replies.
 
-  sweep.py APP OUT.json [--port P] [--token-file F]
+  sweep.py APP OUT.json [--port P] [--token-file F] [--log F]
 
 Run it against `craft.py APP launch --isolated` only: it really runs the commands. Commands with effects outside the
 document (quit, files, browser, preferences, windows) are skipped. Use it after an app update or when adding an app, to
@@ -38,6 +38,11 @@ APP_SKIP = {
     "filmcraft": re.compile(r"record|voiceover|^tts\.(preview|render|create|edit|downloadVoices)$|^transcript\.(generate|downloadModel)$"
                             r"|^sequence\.transcribe$|^trim\.playAround$|Proxies$|ingestSettings|^mediaCache\.clean$|presetThumbnails|systemReport"
                             r"|^graphics\.newFromFile$|^lumetri\.set(InputLut|Look)$|^media\.(autoRelink|search|reconnectFullRes)$|^edit\.pasteMedia$"),
+    # nor play previews (sound), download or remove tracking models, start effect helpers, write renders or Content-Aware Fill footage,
+    # run ScriptUI panels, or open the Home screen's templates and tutorials; nor build VR environments: in 0.24.1, after a sweep's worth
+    # of edits, comp.vr.createEnvironment {} took the app from 1.5 GB to 51 GB in about 10 s (scopes.analyze is skipped too, to be safe)
+    "effectcraft": re.compile(r"^comp\.vr\.(createEnvironment|extractCubemap)$|^scopes\.analyze$|^playback\.|^(roto|face)\.model\.(select|remove)$|^effect\.helpers\.scan$|^renderQueue\.(add|render|setOutput|setOverflowFolders)$"
+                              r"|^contentFill\.|^scriptui\.|^templates\.|^learn\.|^storage\.|^cache\.|^journal\.|^mediaBrowser\.|PresetsFolderPath$"),
 }
 PARAMS = re.compile(r"missing|must |invalid param|required|expected|needs? a|give |unknown param|is not a|not a valid", re.I)
 CONTEXT = re.compile(r"not available|no selection|nothing selected|select |no document|no active|requires|while |no such|not found|no object|no layer|there is no|isn't|none |empty|only ", re.I)
@@ -50,6 +55,8 @@ SEEDS = {
                    ("edit.select", {"tracks": ["Tone"], "start": 0, "end": {"seconds": 2}}), ("audiosuite.process", {"process": "signal_generator"}),
                    ("edit.select", {"tracks": ["Tone"], "start": {"seconds": 0.5}, "end": {"seconds": 1}})],
     "pdfcraft": [("create.blank", {})],  # runs commands by id only: a blank page to act on
+    "effectcraft": [("comp.new", {"name": "sweep", "width": 640, "height": 360, "frameRate": 24, "duration": 3}), ("layer.newSolid", {"name": "BG", "color": "#336699"}),
+                    ("layer.newText", {"text": "Sweep", "name": "T", "size": 60}), ("layer.select", {"layers": ["T"]})],
     "filmcraft": [("file.openDemoProject", {}), ("timeline.select", {"clips": [29]})],  # the built-in demo: synthetic footage, no files
     "wordcraft": [("file.new", {}), ("text.insert", {"text": "Sweep text\nSecond paragraph", "paragraphs": True}), ("select.text", {"text": "Sweep"})],
     "solidcraft": [("file.new", {}), ("sketch.create", {"plane": "XY"}), ("sketch.rectangle.two_point", {"p0": [0, 0], "p1": [40, 30]}), ("sketch.finish", {}), ("solid.extrude", {"distance": 20})],
@@ -61,6 +68,7 @@ def main():
     app, out = a[0], a[1]
     port = int(a[a.index("--port") + 1]) if "--port" in a else None
     tf = a[a.index("--token-file") + 1] if "--token-file" in a else None
+    log = open(a[a.index("--log") + 1], "a", buffering=1) if "--log" in a else None  # each id before it is sent: names the culprit if the app hangs or blows up
     c = Craft(app, port=port, timeout=45, token_file=tf)
     cmds = c.commands()
 
@@ -77,6 +85,8 @@ def main():
             continue
         if i % 40 == 0 and not c.state().get("document"):
             seed()
+        if log:
+            log.write(f"{time.strftime('%H:%M:%S')}.{int(time.time() * 1000) % 1000:03d} {cid}\n")
         t0 = time.time()
         try:
             r = c.run(cid, {}, check=False)

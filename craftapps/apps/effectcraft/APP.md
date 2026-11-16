@@ -1,0 +1,195 @@
+# EffectCraft
+
+Motion graphics and compositing in the style of After Effects: a Project panel of footage, solids and compositions; a Composition viewer;
+a Timeline of layers (footage, solids, text, shapes, nulls, cameras, lights, adjustment and 3D model layers) with keyframes, expressions,
+masks, track mattes, parenting and precomps; some 300 effects, layer styles, trackers, Roto Brush, puppet pins and Content-Aware Fill; a
+Render Queue writing H.264, HEVC, AV1, ProRes, WebM, GIF, image sequences, EXR and audio; Lottie, After Effects (`.aep`) and timeline
+(XML, FCPXML, OTIO, EDL, AAF) interchange; and After Effects scripting (ExtendScript, ScriptUI). Projects are `.ecproj` files that point at
+the footage where it lies. Use After Effects' vocabulary with the person. Read `SKILL.md` first; this file is what is specific to EffectCraft.
+
+- **Port:** only with `--control PORT` (or `EFFECTCRAFT_CONTROL_PORT`). **No authentication**: anything on this machine can drive an app
+  started that way, so open it only while you use it. An app the person started from the Dock has no port.
+- **Focus:** started with `--control` it opens behind the person's windows without taking the keyboard, skips crash recovery, the Home
+  screen and the update check. No file roots: it reads and writes any path.
+- **One project per window.** `status` → `document` is the project's path ("Untitled project" before a save), `comp` the active comp's id
+  and `comps` the comp names. **Opening or creating a project replaces the one on screen without asking** (Pitfalls).
+- **Grouping:** `engine.batch {steps: [{command, params}], label}` (what `c.batch` sends) is atomic, rolls everything back on a failure, and
+  is one undo step under its label. Inside it **`$1` is the first step's result** (1-based; `c.seq` counts from `$0`). Each other command is
+  its own undo step; `project.summary` → `undo` lists them, `edit.history.list` gives the tree.
+- **Surface:** `craft.py effectcraft families`. Sweep of 0.24.1: 763 commands, 542 run or refuse with a stated reason on a scratch comp, 221 skipped for outside effects (VR environments for memory, below), none hung.
+- **Isolation:** `EFFECTCRAFT_CONFIG_DIR` holds preferences, workspaces, shortcuts and logs, so `launch --isolated` touches nothing of the
+  person's (checked: no folder appeared in `~/Library/Application Support`).
+
+## How a project works
+
+`project.summary` gives the project: `items` (each `id`, `name`, `type` Composition | Folder | Solid | Still | Video | Audio …, `parent`
+folder, `size`, and for a comp `frameRate`, `duration`, `layers`), `activeComp`, `dirty`, `path`, `bitDepth` and `undo`. `comp.info {comp?}`
+gives one comp: size, `frameRate`, `duration`, `workArea` and `layers` top to bottom (`id`, `index` 1-based, `name`, `type`, `in`/`out`/`start`
+in comp seconds, `parent`, `trackMatte`, `blendMode`, `switches`). `craft.py effectcraft tree` prints both.
+
+- **Layers** are named or numbered: commands take `layer` / `layers` as an id or a name (`"Title"`), and a name that matches nothing is an
+  error. Name layers when you make them (`layer.newText`, `newShape`, `newSolid`, `newNull`, `newCamera`, `newLight` take `name`). New
+  layers go on top of the selected one.
+- **Properties** have paths: `transform/position`, `transform/scale`, `transform/opacity`, `text/sourceText`, `effects/#1/blurriness`
+  (`#N` is the Nth effect, 1-based), `contents/<group>/…` on shape layers. `layer.tree {layer, depth}` lists every property with its `path`,
+  `uid`, value and, for menus, `options`. `prop.set {layer, path, value}` sets the value; `prop.addKey {layer, path, time, value}` keys it;
+  `prop.get {layer, path, time?}` reads `value`, `keys` (with interpolation) and, with an expression, `evaluated`. Colours take `"#rrggbb"`.
+- **Time:** keyframe commands take **layer seconds** unless `timeBase: "comp"`; `prop.get`, `render.frame` and markers take comp seconds.
+  They differ only once a layer is moved in time (`layer.timing {layers, start}`).
+- **Effects** by display name or id: `effect.apply {effect: "Gaussian Blur", layers}`; `effect.list {filter}` gives each effect's parameter
+  ids (`ec.blur.gaussian`: `blurriness`, `dimensions`, `repeatEdge`). The Effect menu runs `effect.apply {effect: id}`, so
+  `craft.py effectcraft how "drop shadow"` shows where a person finds one.
+- **Footage:** `file.import {paths}` → `{items}`; `layer.addItem {item, position?, time?}` puts it in the active comp at its own pixel size.
+  `file.import {paths, sequence: true}` takes a numbered run as one image sequence. After an open the app checks footage in the background
+  (`jobs.list`).
+- **Rendering:** `render.frame {comp?, time?, path, max_side?}` writes one PNG of the comp as rendered, whatever the viewer shows (what
+  `c.render` uses). Movies go through the Render Queue: `renderQueue.add {comp?, output, format?}` then `renderQueue.render {wait: true}`
+  (what `c.export` does for .mp4/.mov/.webm/.gif/.wav; .png/.psd/.exr export one frame, .json/.lottie Lottie).
+
+## Whole-task recipe (tested)
+
+A 5 s 720p24 title card for a talk: a gradient background, a picture fading in with a drop shadow, a bar sliding in with Easy Ease, a
+title that sharpens out of a blur and a subtitle fading in, a comp marker, a saved project, an H.264 movie and stills to check.
+
+```python
+c = Craft("effectcraft")
+print(c.state())                     # file.newProject discards unsaved changes WITHOUT asking: save first if `dirty`
+c.run("file.newProject")
+c.run("comp.new", {"name": "Title Card", "width": 1280, "height": 720, "frameRate": 24, "duration": 5})   # opens it, becomes active
+bg = c.run("layer.newSolid", {"name": "BG", "color": "#000000"})["layer"]
+c.run("effect.apply", {"effect": "Gradient Ramp", "layers": [bg]})
+c.batch([("prop.set", {"layer": bg, "path": "effects/#1/startColor", "value": "#0b2540"}),
+         ("prop.set", {"layer": bg, "path": "effects/#1/endColor", "value": "#1f6f78"})], label="Background colours")   # one undo step
+item = c.run("file.import", {"paths": ["/abs/media/sample.png"]})["items"][0]
+pic = c.run("layer.addItem", {"item": item, "position": [900, 330]})["layer"]         # at its own pixel size (800×600)
+c.run("prop.set", {"layer": pic, "path": "transform/scale", "value": [55, 55]})
+c.run("effect.apply", {"effect": "Drop Shadow", "layers": [pic]})
+c.run("prop.set", {"layer": pic, "path": "effects/#1/distance", "value": 14})
+c.run("prop.set", {"layer": pic, "path": "effects/#1/softness", "value": 25})
+for t, v in ((0, 0), (0.75, 100)):
+    c.run("prop.addKey", {"layer": pic, "path": "transform/opacity", "time": t, "value": v})
+bar = c.run("layer.newShape", {"kind": "rect", "name": "Bar", "size": [680, 150], "fill": "#f2b134", "position": [-340, 540]})["layer"]
+for t, x in ((0.25, -340), (1.25, 340)):
+    c.run("prop.addKey", {"layer": bar, "path": "transform/position", "time": t, "value": [x, 540]})
+c.run("keys.select", {"keys": [{"layer": bar, "path": "transform/position", "time": 0.25}, {"layer": bar, "path": "transform/position", "time": 1.25}]})
+c.run("keys.easyEase")                                                                  # F9, on the selected keys
+title = c.run("layer.newText", {"text": "Acoustic Levitation", "name": "Title", "size": 64, "fill": "#ffffff", "position": [60, 530],
+                                "justify": "left", "font": "Inter", "style": "Bold"})["layer"]   # without justify, position is the line's centre
+sub = c.run("layer.newText", {"text": "Group meeting · 16 Nov", "name": "Subtitle", "size": 34, "fill": "#0b2540", "position": [60, 585],
+                              "justify": "left"})["layer"]
+c.run("effect.apply", {"effect": "Gaussian Blur", "layers": [title]})
+for t, b, o in ((1.0, 30, 0), (1.75, 0, 100)):
+    c.run("prop.addKey", {"layer": title, "path": "effects/#1/blurriness", "time": t, "value": b})
+    c.run("prop.addKey", {"layer": title, "path": "transform/opacity", "time": t, "value": o})
+for t, o in ((1.5, 0), (2.0, 100)):
+    c.run("prop.addKey", {"layer": sub, "path": "transform/opacity", "time": t, "value": o})
+c.run("markers.set", {"new": True, "time": 2.0, "comment": "Title settled"})           # a comp marker (layer: … for a layer marker)
+os.makedirs("/abs/out", exist_ok=True)
+c.save("/abs/out/title-card.ecproj")                              # file.saveAs
+for s in (0.5, 1.0, 1.4, 2.5, 4.5):
+    c.render(f"/abs/out/frame_{s}.png", time_s=s)                 # render.frame: the active comp at that time, full size
+print(c.export("/abs/out/title-card.mp4"))                        # renderQueue.add {output, format: h264} + renderQueue.render {wait: true}
+```
+
+Checked on the frames: at 0.5 s the picture at two thirds opacity and the bar entering from the left; at 1.4 s the bar in place and the
+title half faded and blurred; at 2.5 s and 4.5 s the sharp white bold title and the dark subtitle on the bar, the shadowed picture right of
+it, over the blue-green ramp. The movie (120 frames, rendered in 1.4 s) re-imported with `file.import` as a 5.0 s 1280×720 Video item, and a
+frame of it rendered through a new comp matched the 2.5 s still. `prop.get` showed both bar keys as Bezier after Easy Ease, and
+`markers.list` the marker at 2.0 s.
+
+**Amending** (tested): `c.open("/abs/out/title-card.ecproj")` (replaces the open project without asking), then
+`c.run("prop.set", {"layer": "Title", "path": "text/sourceText", "value": "Acoustic Trapping"})` keeps the text's style;
+`c.save` to a new name. Re-opening keeps effects, keyframes, easing and markers.
+
+## Driving the GUI
+
+```bash
+craft.py effectcraft call ui.elements '{"prefix": "timeline.layer."}'    # every on-screen control: stable id, label, rect (window points)
+craft.py effectcraft call ui.click '{"id": "timeline.layer.117.row"}'    # select a layer by its Timeline row (ids are layer ids)
+craft.py effectcraft call ui.viewer.locate '{"x": 200, "y": 505}'        # comp pixel → window point, to click or drag in the viewer
+craft.py effectcraft call ui.drag '{"from": {"x": 708, "y": 406}, "to": {"x": 708, "y": 371}}'
+craft.py effectcraft call ui.menu.invoke '{"id": "layer.newSolid"}'      # as the menu: opens Solid Settings
+craft.py effectcraft dialog                                              # its name (ui.inspect → dialog) and field ids (dialog.solid.name…)
+craft.py effectcraft dialog set '{"name": "Backdrop", "width": 1920}'    # double-click a field, select all, type, Tab
+craft.py effectcraft dialog ok | cancel                                  # dialog.<kind>.* or form.*; cancel falls back to Escape
+craft.py effectcraft shot win.png                                        # ui.screenshot {path, panel?, id?}: the window, a panel or a control
+```
+
+Tested: the Title layer selected by clicking its Timeline row, then dragged 60 comp px up in the viewer between two `ui.viewer.locate`
+points: one undo step ("Change Property"), undone cleanly. The layer moved 47 px, not 60: **read the result back**, and use `prop.set` for an
+exact value. New Composition opened from the menu, its name and width typed (Lock Aspect changed the height too), OK clicked: one undo
+step. Solid Settings opened, a name typed, Cancel clicked: nothing created.
+
+`ui.inspect` gives `activeComp`, `selectedLayers`, `selectedKeys`, `time`, `playing`, `dialog` and `ui` (each panel's state: `tool`,
+`workspace`, `focused`, `viewer`, `timeline`…); `ui.set` changes the tool, workspace, viewer zoom and resolution, and the Timeline's zoom and
+open layers. `ui.viewer.hit` and `ui.timeline.locate {layer, time?}` map the other way and onto a layer bar. `timeline.key.<uid>.<frame>`,
+`viewer.handle.<layer>.<i>`, `viewer.mask.<uid>.vertex.<i>` and `effectControls.prop.<uid>.value` are clickable too. Never
+`ui.playback {action: "play"}` in an automated run: it plays sound.
+
+## Command families
+
+| Family | What |
+|---|---|
+| `layer` (124) | new solids, text, shapes, nulls, cameras, lights, adjustment and 3D model layers; precompose, switches, timing, parenting, styles, transform |
+| `comp` (33), `project` (13), `footage` (12), `file` (66) | comps and their settings, frames out (PNG, PSD, EXR); project items, folders, usage; footage interpretation, missing footage; new, open, save, import (footage, Lottie, `.aep`, timelines), export (Lottie, `.aep`, timelines) |
+| `prop` (18), `keys` (37), `anim` (9), `expr` (2) | property values and keyframes, easing, velocity, roving, Graph Editor transforms; animation presets; expressions |
+| `effect` (25), `mask` (18), `shape` (8), `path` (6), `paths` (3), `text` (14) | apply and copy effects, pick colours and Cryptomatte IDs; masks and their vertices; shape contents; text editing, animators and selectors |
+| `track` (22), `roto` (14), `puppet` (10), `warp` (3), `camera` (20), `light` (3), `face` (5), `objectMatte` (5), `contentFill` (2) | point, planar and mask tracking, 3D Camera Tracker, Roto Brush, puppet pins, Warp Stabilizer, cameras and lights, face tracking, Object Matte, Content-Aware Fill |
+| `renderQueue` (20), `render` (4) | queue items, render settings, output modules and templates, render; one frame through `render.frame` (a control method) |
+| `markers` (5), `time` (17), `edit` (27) | comp and layer markers; the current time and work area; undo, history, copy and paste |
+| `view` (78), `window` (9), `playback` (6) | viewer zoom, resolution, guides, channels, snapshots, colour management; panels and workspaces; previews |
+| `essential` (22), `templates` (5), `scriptui` (7), `script` (4) | Essential Graphics and Motion Graphics templates; After Effects scripts and ScriptUI panels |
+
+`editor.state`, `app.capabilities`, `jobs.list`, `command.describe {command}` (params and JSON Schema) and `journal.export` (the session as a
+replay script) help while scripting. Control methods beyond commands: grep `craft.py effectcraft docs` for `| \`ui.`.
+
+## Headless
+
+Untested here: `effectcraft-cli` ships separately on macOS (`effectcraft-cli-<version>-macos-universal.zip` in the GitHub release; the
+`.app` holds only the desktop app) and wasn't installed. Upstream documents:
+
+```bash
+effectcraft-cli exec comp.new --params '{"name":"Main","width":1280,"height":720}' --empty --save-as main.ecproj
+effectcraft-cli set Main '#1' transform/position '[100,360]' --time 0 main.ecproj --save    # '#1' = the first layer
+effectcraft-cli run --commands steps.json --empty --save-as main.ecproj   # [{"command", "params"}…] or JSON Lines; stops at a failure
+effectcraft-cli render-frame main.ecproj --time 1 --max-side 640 --out f.png --json
+effectcraft-cli render main.ecproj --comp Main --out main.mp4             # the Render Queue, headless
+effectcraft-cli script build.jsx --save-as main.ecproj                    # After Effects scripts
+effectcraft-cli mcp                                                       # MCP on stdio, in-process: no window
+```
+
+Each run opens the **demo project** unless given a project or `--empty`. `--bridge PORT` (and `mcp --bridge`) drive a running app instead:
+don't use it on the person's app without asking.
+
+## Teaching fundamentals
+
+As in After Effects: footage comes into the **Project** panel (File > Import, Cmd+I) and goes into a **composition** (Composition > New
+Composition, Cmd+N), whose layers stack in the **Timeline**, top layer in front. Each layer has Transform properties: reveal them with
+the property shortcuts (P position, S scale, R rotation, T opacity, A anchor point), click the **stopwatch** to animate, move the current-time
+indicator and change the value to add keyframes; F9 is Easy Ease. Effects come from the **Effects & Presets** panel and are adjusted in
+**Effect Controls**. Precompose (Cmd+Shift+C) nests layers in a comp of their own. Composition > Add to Render Queue (Cmd+M) renders.
+`craft.py effectcraft how WORDS` gives the menu path and shortcut.
+
+## Pitfalls
+
+- **`file.newProject` and `file.open` replace the open project without asking**, unsaved changes and all (tested over `engine.execute`).
+  Check `status` → `dirty` and save first; never run them on the person's project without asking.
+- **`engine.batch` references are 1-based** (`"$1.layer"` is the first step's result); `"$0…"` is refused and rolls the batch back.
+- **Text `position` is the centre of the line** unless `justify: "left"` (or `"right"`) is given: a long title at x = 60 runs off the left
+  edge. `box: [x, y, w, h]` makes paragraph text instead.
+- **Footage comes in at its own pixel size**: scale it (`transform/scale`) or `layer.transform {op: "fit"}`.
+- **`layer.transform` is Reset/Center/Fit/Flip only**; values go through `prop.set` with a path.
+- **Viewer drags overshoot or fall short** (47 px for a 60 px drag): read back, or set the value with `prop.set`.
+- **No authentication on the port.** Quit the instance when done.
+- **Never play** (`playback.*`, `ui.playback`, `playback.scrubAudio`) in an automated run, and don't run `roto.model.select`,
+  `face.model.select` or `contentFill.*` casually: they may download models or write generated footage next to the project.
+- **Quitting:** the control method `app.quit` shows Save / Don't Save / Cancel (`dialog.unsaved.*`) for a modified project unless
+  `{"force": true}`; `ui.click {id: "dialog.unsaved.dontSave"}` then quits (tested).
+- **Memory: `comp.vr.createEnvironment` can run away.** Called with no params after a long session of edits (a command sweep over a
+  project with footage, a stuck dialog open), it took the app from 1.5 GB to 51 GB in about 10 s, and to ~65 GB the first time, which
+  ran a 16 GB Mac out of memory. Alone on a fresh comp it used 0.2–1.5 GB, so the trigger isn't pinned down. Don't build VR environments
+  casually: pass `comp` and a small `size`, close dialogs first, and watch the app's memory (`top -l1 -stats pid,mem -pid PID`; `ps` RSS
+  misses most of it). The app's own crash report sampled only 3.6 GB of the 65.
+- **Dialogs come in three kinds.** Named dialogs have `dialog.<kind>.ok/.cancel`; a command opened without its params shows a form
+  ("Form": `form.field.<name>`, `form.ok`, `form.cancel`); some (View Options) have no button ids: `ui.key {key: "Escape"}` closes them.
+  `craft.py effectcraft dialog cancel` tries all three. The refusal message names `ui.dialog.cancel`, which 0.24.1 doesn't have.
