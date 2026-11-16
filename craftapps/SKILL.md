@@ -1,6 +1,6 @@
 ---
 name: craftapps
-description: Drive the Craft desktop apps through their JSON control ports, either as a live copilot in the window the person is using or independently, and teach them to do the same by hand. Covers VectorCraft (vector graphics, Illustrator-style), SolidCraft (parametric 3D CAD, Fusion-style), PhotoCraft (raster editing, Photoshop-style), DesignCraft (page layout, InDesign-style), WordCraft (word processing, Word-style), DeckCraft (presentations, PowerPoint-style), PdfCraft (PDF review and editing, Acrobat-style) and SoundCraft (audio recording, editing and mixing, Pro Tools-style), and moving work between them. Use whenever the person mentions any of these apps, asks to draw, model, retouch, lay out, write, present, annotate, mix, revise or export something in them, asks for help with what they have open, or asks how to do something in them or in the apps they resemble.
+description: Drive the Craft desktop apps through their JSON control ports, either as a live copilot in the window the person is using or independently, and teach them to do the same by hand. Covers VectorCraft (vector graphics, Illustrator-style), SolidCraft (parametric 3D CAD, Fusion-style), PhotoCraft (raster editing, Photoshop-style), DesignCraft (page layout, InDesign-style), WordCraft (word processing, Word-style), DeckCraft (presentations, PowerPoint-style), PdfCraft (PDF review and editing, Acrobat-style), SoundCraft (audio recording, editing and mixing, Pro Tools-style) and FilmCraft (video editing, Premiere-style), and moving work between them. Use whenever the person mentions any of these apps, asks to draw, model, retouch, lay out, write, present, annotate, mix, edit video, revise or export something in them, asks for help with what they have open, or asks how to do something in them or in the apps they resemble.
 ---
 
 # Craft apps
@@ -18,6 +18,7 @@ drives them all; each app's details live in `apps/<app>/`. **Read this file, the
 | DeckCraft | PowerPoint | `apps/deckcraft/APP.md` | `.pptx`, `.deckcraft`, PDF, PNG, GIF |
 | PdfCraft | Acrobat | `apps/pdfcraft/APP.md` | PDF; export to DOCX, PPTX, HTML, RTF, text, images |
 | SoundCraft | Pro Tools | `apps/soundcraft/APP.md` | `.scraft`; WAV, AIFF, FLAC in and out; MP3, AAC, Ogg, MIDI, movie audio in |
+| FilmCraft | Premiere Pro | `apps/filmcraft/APP.md` | `.fcproj`; movies, stills, image sequences, audio in; H.264, HEVC, ProRes, frames, audio, EDL/XML/OTIO/AAF out |
 
 Below, `craft.py` means `uv run <this skill's folder>/scripts/craft.py`.
 
@@ -93,6 +94,7 @@ The apps differ, so `c.batch` and `c.seq` use what each one offers:
 | DeckCraft | steps one by one | stops at the failure, nothing undone | one step per command |
 | PdfCraft | steps one by one; commands take no parameters | stops at the failure, nothing undone | one step per command |
 | SoundCraft | steps one by one | steps undone by `craft.py` | one step per command; `engine.history` lists them |
+| FilmCraft | steps one by one | steps undone by `craft.py` | one step per command; `history.list` lists them |
 | PhotoCraft | steps one by one (`batch` exists only in `photocraft-cli serve`) | steps undone by `craft.py` | one history state per command; `history.newSnapshot` marks a point |
 
 `c.seq` also lets a step use an earlier result: `{"id": "$0.id"}`.
@@ -100,7 +102,7 @@ The apps differ, so `c.batch` and `c.seq` use what each one offers:
 ## 6. Checking your work
 
 ```bash
-craft.py APP render out.png        # the document's own pixels, without the UI (SolidCraft: the model, in the window's theme; SoundCraft: the Edit or Mix window, so bounce and measure the audio too)
+craft.py APP render out.png        # the document's own pixels, without the UI (SolidCraft: the model, in the window's theme; SoundCraft: the Edit or Mix window, so bounce and measure the audio too; FilmCraft: one exported frame of the sequence)
 craft.py APP shot win.png          # the whole window, as the person sees it (fails if the window is covered: use render)
 craft.py APP tree                  # outline: layers, objects, pages or features
 uv run <skill>/scripts/compare.py a.png b.png --pt-scale 2 --blur 1.5 --out diff.png
@@ -117,11 +119,12 @@ Read the images you produce. `compare.py` gives the share of changed pixels and 
 | VectorCraft → DesignCraft | export PDF or SVG, then `file.place`; details in `apps/designcraft/APP.md` |
 | Any app → WordCraft | export or render a PNG, then `insert.picture {path, width}` at the caret |
 | Any app → DeckCraft | export or render a PNG, then `insert.picture {path, rect}` on the current slide |
+| Any app → FilmCraft | render or export PNGs (a numbered series for motion) or a WAV bounce, then `file.import` / `file.importImageSequence` and `timeline.place` |
 | LaTeX → VectorCraft or DesignCraft | `scripts/latex_math.py --app …`: math, mhchem and siunitx as vector art on a baseline |
 
 Check the result in the target app, not only that the export succeeded.
 
 ## 8. Adding an app
 
-The suite has more apps (FilmCraft, EffectCraft…). `references/adding-an-app.md` covers it: a manifest, an adapter,
+The suite has more apps (EffectCraft…). `references/adding-an-app.md` covers it: a manifest, an adapter,
 a sweep with `scripts/sweep.py`, then an `APP.md` from real tasks.

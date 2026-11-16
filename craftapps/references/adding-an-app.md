@@ -11,7 +11,8 @@ Most apps share a transport and `engine.execute` / `engine.commands`, and differ
      `{"kind": "key_file", "key_dir": …, "key_file": "control-key.local-{port}"}` (a key file the app writes in its profile, sent top level on an
      `auth` request, as WordCraft);
      `{"kind": "control_file", "flag": "--control", "file": …}` (the app takes a file, picks a random port and writes `{port, token}` to
-     it; JSON-RPC replies; as PdfCraft). `commands: {list, run, params: false}` for an app whose channel lists and runs commands by id
+     it; JSON-RPC replies; as PdfCraft); `{"kind": "env_token", "env": …}` (launch generates the token and passes it in the app's environment;
+     a `token` on every request; as FilmCraft). `commands: {list, run, params: false}` for an app whose channel lists and runs commands by id
      only (PdfCraft: `ui.commands`, `ui.command {id}`). `launch_args` for flags every launch needs.
    - `roots` if it refuses paths without them. `batch`, `undo_group`, `render` where it has them. `screenshot_params` if a capture takes focus. An adapter `shot` replaces `ui.screenshot {path}` for an app that sends the picture back.
      `docs`: raw URLs of its protocol docs.

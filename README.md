@@ -13,6 +13,7 @@ on what you've selected, or builds whole results independently while you watch. 
 | [DeckCraft](https://github.com/storytold/deckcraft) | PowerPoint | talks, layouts and themes, charts and tables, notes, transitions, PPTX and PDF |
 | [PdfCraft](https://github.com/storytold/pdfcraft) | Acrobat | reviewing PDFs: highlights and notes, organizing pages, forms, redaction |
 | [SoundCraft](https://github.com/storytold/soundcraft) | Pro Tools | audio editing and mixing: tracks and clips, fades, plug-ins, busses, automation, bounces |
+| [FilmCraft](https://github.com/storytold/filmcraft) | Premiere Pro | video editing: sequences, cuts and transitions, effects and colour, titles, captions, audio mix, export |
 
 [![Two prompts, one figure: an agent builds a Michaelis–Menten figure in VectorCraft, then a revised v2 on a second artboard](media/demo.gif)](media/demo.mp4)
 

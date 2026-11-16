@@ -38,6 +38,7 @@ import importlib.util
 import json
 import os
 import re
+import secrets
 import socket
 import subprocess
 import sys
@@ -169,6 +170,14 @@ class Craft:
         auth = self.m.get("auth", {})
         if auth.get("kind") == "none":
             return None
+        if auth["kind"] == "env_token":  # a token launch generated and handed over in the app's environment (FilmCraft)
+            p = CACHE / f"{self.app}-{self.port}.token"
+            if p.exists():
+                return p.read_text().strip()
+            if os.environ.get(auth["env"]):
+                return os.environ[auth["env"]]
+            raise CraftError(f"{self.m['name']}: no control token for port {self.port}. Start it with `craft.py {self.app} launch`, "
+                             f"or set {auth['env']} to the token it was started with.")
         if auth.get("env") and os.environ.get(auth["env"]):
             return os.environ[auth["env"]]
         if auth["kind"] == "control_file":
@@ -251,7 +260,8 @@ class Craft:
                 if self._sock is None:
                     self._connect()
                 req = {"id": self._id, "method": method, "params": p}
-                if self.m.get("auth", {}).get("kind") == "token_field" and not self._authed:
+                kind = self.m.get("auth", {}).get("kind")
+                if (kind == "token_field" and not self._authed) or kind == "env_token":  # env_token: on every request
                     req["token"] = self._token()
                 reply = self._exchange(req)
                 self._authed = True
@@ -565,6 +575,14 @@ def launch(c: Craft, isolated=False, port=None, file=None, roots=None) -> dict:
             (CACHE / f"{m['id']}-{port}.profile").write_text(prof)
     elif m.get("auth", {}).get("kind") == "key_file":
         (CACHE / f"{m['id']}-{port}.profile").unlink(missing_ok=True)
+    if m.get("auth", {}).get("kind") == "env_token":  # a fresh token per launch, in the app's environment only
+        tok = secrets.token_hex(32)
+        env[m["auth"]["env"]] = tok
+        CACHE.mkdir(parents=True, exist_ok=True)
+        tp = CACHE / f"{m['id']}-{port}.token"
+        tp.touch(mode=0o600)
+        tp.chmod(0o600)
+        tp.write_text(tok)
     if m.get("auth", {}).get("token_file_flag"):
         CACHE.mkdir(parents=True, exist_ok=True)
         tf = Path(tempfile.mkdtemp(prefix="craft-token-")) / "control.token" if isolated else CACHE / f"{m['id']}.token"

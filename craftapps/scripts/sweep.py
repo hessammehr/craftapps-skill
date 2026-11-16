@@ -33,6 +33,11 @@ APP_SKIP = {
     # never record, arm or monitor inputs (it opens the microphone), nor start playback or change audio and MIDI devices
     "soundcraft": re.compile(r"record|input_monitor|^transport\.(play|toggle|pause|half_speed|play_selection)$|^edit\.play_timeline$"
                              r"|^setup\.(hardware|playback_engine|peripherals|disk_allocation|midi_)|^session\.(new|revert)$"),
+    # nor record (voice-over opens the microphone), play sound (TTS previews), download models or voices, or write proxies and caches;
+    # without a path these open a native file panel, which blocks the app until it is closed by hand
+    "filmcraft": re.compile(r"record|voiceover|^tts\.(preview|render|create|edit|downloadVoices)$|^transcript\.(generate|downloadModel)$"
+                            r"|^sequence\.transcribe$|^trim\.playAround$|Proxies$|ingestSettings|^mediaCache\.clean$|presetThumbnails|systemReport"
+                            r"|^graphics\.newFromFile$|^lumetri\.set(InputLut|Look)$|^media\.(autoRelink|search|reconnectFullRes)$|^edit\.pasteMedia$"),
 }
 PARAMS = re.compile(r"missing|must |invalid param|required|expected|needs? a|give |unknown param|is not a|not a valid", re.I)
 CONTEXT = re.compile(r"not available|no selection|nothing selected|select |no document|no active|requires|while |no such|not found|no object|no layer|there is no|isn't|none |empty|only ", re.I)
@@ -45,6 +50,7 @@ SEEDS = {
                    ("edit.select", {"tracks": ["Tone"], "start": 0, "end": {"seconds": 2}}), ("audiosuite.process", {"process": "signal_generator"}),
                    ("edit.select", {"tracks": ["Tone"], "start": {"seconds": 0.5}, "end": {"seconds": 1}})],
     "pdfcraft": [("create.blank", {})],  # runs commands by id only: a blank page to act on
+    "filmcraft": [("file.openDemoProject", {}), ("timeline.select", {"clips": [29]})],  # the built-in demo: synthetic footage, no files
     "wordcraft": [("file.new", {}), ("text.insert", {"text": "Sweep text\nSecond paragraph", "paragraphs": True}), ("select.text", {"text": "Sweep"})],
     "solidcraft": [("file.new", {}), ("sketch.create", {"plane": "XY"}), ("sketch.rectangle.two_point", {"p0": [0, 0], "p1": [40, 30]}), ("sketch.finish", {}), ("solid.extrude", {"distance": 20})],
 }
