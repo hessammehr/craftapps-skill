@@ -1,7 +1,7 @@
 {
   "id": "deckcraft", "name": "DeckCraft", "kind": "presentation editor (PowerPoint-style)",
   "binary": {"darwin": "/Applications/DeckCraft.app/Contents/MacOS/DeckCraft", "linux": "deckcraft", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/DeckCraft/deckcraft.exe"},
-  "cli": {"linux": "deckcraft-cli", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/DeckCraft/deckcraft-cli.exe"},
+  "cli": {"darwin": "~/.local/bin/deckcraft-cli", "linux": "deckcraft-cli", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/DeckCraft/deckcraft-cli.exe"},
   "port": {"default": 12349, "env": "DECKCRAFT_CONTROL_PORT"},
   "profile_env": "HOME",
   "auth": {"kind": "none"},

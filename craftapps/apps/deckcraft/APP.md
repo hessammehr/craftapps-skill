@@ -120,18 +120,24 @@ Control methods beyond commands (`ui.pointer`, `ui.render`, `show.start`, `app.e
 
 ## Headless
 
-Untested here: `deckcraft-cli` ships separately on macOS (`deckcraft-cli-<ver>-macos-universal.zip` in the GitHub release) and wasn't
-installed. Upstream documents:
+`deckcraft-cli` ships separately on macOS (`deckcraft-cli-<ver>-macos-universal.zip` in the GitHub release), installed at
+`~/.local/bin/deckcraft-cli` by `update_craft_cli.py deckcraft`. It has the app's commands minus the 52 that need a window (`app.*` dialogs,
+`view.*`, `animation.preview`…).
 
 ```bash
-deckcraft-cli commands format.                              # the catalogue
-deckcraft-cli run --sample --cmd 'slide.new={"layout":"titleOnly","title":"Hello"}' --save hello.deckcraft
-deckcraft-cli render --sample --all --scale 1 out/          # every slide as PNG
-deckcraft-cli describe slide.new                             # one command's parameters
+deckcraft-cli commands format.                              # "id — Label: params → result", one per line (no JSON); `{}` params are left out
+deckcraft-cli describe slide.new                             # one command's parameters, menu path and shortcut
+deckcraft-cli run --sample --cmd 'slide.new={"layout":"titleOnly","title":"Hello"}' --save hello.deckcraft   # the new slide goes after the current one (index 1)
+deckcraft-cli info hello.deckcraft                           # slides (index, title, layout, shapes, transition), layouts, theme: JSON
+deckcraft-cli render --sample --all --scale 1 out/           # every slide as out/slide-01.png…; FILE --slide N OUT.png for one (0-based)
+deckcraft-cli convert hello.deckcraft hello.pdf              # format from OUT's extension (pptx, pdf…)
 deckcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, own engine, confined to the folders
 ```
 
-`deckcraft-cli mcp --connect PORT` drives a running app: don't use it on the person's app without asking.
+All tested on 0.18.1 (checked with `info` and renders). MCP tools include `new_presentation`, `add_slide {layout, title, body}`, `insert_chart`,
+`insert_table`, `add_text_box`, `run_command {command, params}`, `batch`, `save_presentation {path}`, `export {path}` and `render_slide`.
+Paths outside the roots are refused ("automation path rejected").
+`deckcraft-cli mcp --connect PORT` and `deckcraft-cli app` drive a running app: don't use them on the person's app without asking.
 
 ## Teaching fundamentals
 
