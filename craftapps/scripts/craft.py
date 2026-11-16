@@ -424,6 +424,9 @@ def _flatten_menus(items, path=()):
                     out.append({"path": list(stack), "label": "", "command": e.split(":", 1)[1], "params": None, "shortcut": ""})
             continue
         label = it.get("label") or it.get("title") or it.get("name") or ""
+        if isinstance(it.get("path"), str) and not label:  # SoundCraft: {"path": "File > New...", "command"}
+            *parents, label = it["path"].split(" > ")
+            it = {**it, "path": parents}
         p = list(it.get("path") or path)
         cmd = it.get("command") or it.get("id")
         kids = it.get("items") or it.get("children") or it.get("submenu")
@@ -452,6 +455,8 @@ def catalogue(c: Craft, refresh=False) -> dict:
     for m in cat["menus"]:  # menus that name only the command take its label and shortcut
         if not m["label"] and m["command"] in labels:
             m["label"], m["shortcut"] = labels[m["command"]].get("label") or "", labels[m["command"]].get("shortcut") or ""
+        elif not m["shortcut"] and m["command"] in labels:  # SoundCraft's menus carry no shortcuts: the command's
+            m["shortcut"] = labels[m["command"]].get("shortcut") or ""
     CACHE.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(cat))
     return cat
@@ -548,7 +553,7 @@ def launch(c: Craft, isolated=False, port=None, file=None, roots=None) -> dict:
     port = port or m["port"]["default"]
     if isolated and port == m["port"]["default"]:
         port += 100
-    args = [binary, "--control", str(port)]
+    args = [binary, *m.get("launch_args", []), "--control", str(port)]
     env = dict(os.environ)
     info: dict = {"port": port}
     if isolated:

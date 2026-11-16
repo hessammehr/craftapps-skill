@@ -12,6 +12,7 @@ on what you've selected, or builds whole results independently while you watch. 
 | [WordCraft](https://github.com/storytold/wordcraft) | Word | reports and letters, styles, captions, footnotes, tracked changes, DOCX and PDF |
 | [DeckCraft](https://github.com/storytold/deckcraft) | PowerPoint | talks, layouts and themes, charts and tables, notes, transitions, PPTX and PDF |
 | [PdfCraft](https://github.com/storytold/pdfcraft) | Acrobat | reviewing PDFs: highlights and notes, organizing pages, forms, redaction |
+| [SoundCraft](https://github.com/storytold/soundcraft) | Pro Tools | audio editing and mixing: tracks and clips, fades, plug-ins, busses, automation, bounces |
 
 [![Two prompts, one figure: an agent builds a Michaelis–Menten figure in VectorCraft, then a revised v2 on a second artboard](media/demo.gif)](media/demo.mp4)
 

@@ -1,0 +1,11 @@
+{
+  "id": "soundcraft", "name": "SoundCraft", "kind": "audio workstation (Pro Tools-style)",
+  "binary": {"darwin": "/Applications/SoundCraft.app/Contents/MacOS/SoundCraft", "linux": "soundcraft", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/SoundCraft/soundcraft.exe"},
+  "cli": {"linux": "soundcraft-cli", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/SoundCraft/soundcraft-cli.exe"},
+  "port": {"default": 12350, "env": "SOUNDCRAFT_CONTROL_PORT"},
+  "profile_env": "SOUNDCRAFT_CONFIG_DIR",
+  "auth": {"kind": "none"},
+  "launch_args": ["--no-audio"],
+  "menu_key": "command",
+  "docs": ["https://raw.githubusercontent.com/storytold/soundcraft/main/docs/control-protocol.md", "https://raw.githubusercontent.com/storytold/soundcraft/main/docs/mcp.md", "https://raw.githubusercontent.com/storytold/soundcraft/main/docs/cli.md"]
+}
