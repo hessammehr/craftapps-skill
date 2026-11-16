@@ -112,19 +112,28 @@ craft.py pdfcraft dialog cancel                               # Escape
 
 ## Headless
 
-Untested here: `pdfcraft-cli` ships separately on macOS (a CLI zip in the GitHub release) and wasn't installed. It is the way to batch,
-convert and export files, since the app's channel can't reach its save panels. Upstream documents:
+`pdfcraft-cli` ships separately on macOS (`pdfcraft-cli-<ver>-macos-universal.zip` in the GitHub release), installed at
+`~/.local/bin/pdfcraft-cli` by `update_craft_cli.py pdfcraft`. It is the way to batch, convert and export files, since the app's channel can't
+reach its save panels. It has no `commands` catalogue: its surface is 208 automation **tools** (`doc_open`, `text_find`, `page_rotate`,
+`comment_add`…), named differently from the app's commands.
 
 ```bash
-pdfcraft-cli info form.pdf                                    # structure as JSON
+pdfcraft-cli info form.pdf                                    # summary as JSON: pages, page sizes, title, bookmarks, fields…
 pdfcraft-cli text paper.pdf --page 3                          # reading-order text
-pdfcraft-cli edit in.pdf --rotate 1,2:90 --delete 5 --title "Q3" --out out.pdf
-pdfcraft-cli combine a.pdf b.pdf --out ab.pdf                 # also extract --pages 1,3-5, split --every 10
+pdfcraft-cli render in.pdf --page 1 --dpi 96 --out p1.png     # .png, .jpg, .tif
+pdfcraft-cli edit in.pdf --rotate 1,2:90 --delete 5 --title "Q3" --out out.pdf   # options run in order
+pdfcraft-cli combine a.pdf b.pdf --out ab.pdf; pdfcraft-cli extract in.pdf --pages 1,3-5 --out ex.pdf
+pdfcraft-cli split in.pdf --every 4 --out-dir parts/          # parts/in-p1-4.pdf, …
+pdfcraft-cli check in.pdf; pdfcraft-cli audit in.pdf          # opens cleanly; faux redactions
 pdfcraft-cli tools                                            # every tool and its JSON Schema
-pdfcraft-cli run text_find doc=1 query=invoice                # key=value; --script steps.json for several
+pdfcraft-cli run --script steps.json --report                 # [{"tool": "doc_open", "args": {"path": …}}, {"tool": "text_find", "args": {"doc": 1, "query": …}}, …]
 pdfcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, always its own engine
 ```
 
+All tested on 0.21.1 (checked with `info` and renders). A single `pdfcraft-cli run TOOL key=value` starts with nothing open, so a tool that
+takes `doc` fails ("no open document with id 1"): use `--script` with `doc_open` first, then `doc: 1`. Pages are 1-based. The MCP server has the
+same tools; paths outside the roots are refused for reading and writing ("automation path rejected"). `edit --delete` leaves the bookmarks list
+as it was.
 `pdfcraft-cli ui --control FILE …` drives a running app through its control file: don't use it on the person's app without asking.
 
 ## Teaching fundamentals
