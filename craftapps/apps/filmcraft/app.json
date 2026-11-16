@@ -1,7 +1,7 @@
 {
   "id": "filmcraft", "name": "FilmCraft", "kind": "video editor (Premiere-style)",
   "binary": {"darwin": "/Applications/FilmCraft.app/Contents/MacOS/FilmCraft", "linux": "filmcraft", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/FilmCraft/filmcraft.exe"},
-  "cli": {"linux": "filmcraft-cli", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/FilmCraft/filmcraft-cli.exe"},
+  "cli": {"darwin": "~/.local/bin/filmcraft-cli", "linux": "filmcraft-cli", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/FilmCraft/filmcraft-cli.exe"},
   "port": {"default": 12351, "env": "FILMCRAFT_CONTROL_PORT"},
   "profile_env": "FILMCRAFT_DATA_DIR",
   "auth": {"kind": "env_token", "env": "FILMCRAFT_CONTROL_TOKEN"},

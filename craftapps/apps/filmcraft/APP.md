@@ -143,19 +143,34 @@ methods beyond commands: grep `craft.py filmcraft docs` for `| \`ui.`.
 
 ## Headless
 
-Untested here: `filmcraft-cli` ships separately on macOS (`filmcraft-cli-<version>-macos-<arch>.zip` in the GitHub release; the `.app` holds
-only the desktop app) and wasn't installed. Upstream documents:
+`filmcraft-cli` ships separately on macOS (`filmcraft-cli-<version>-macos-universal.zip` in the GitHub release; the `.app` holds only the
+desktop app), installed at `~/.local/bin/filmcraft-cli` by `update_craft_cli.py filmcraft`. Its catalogue is the app's, all 718 commands.
 
 ```bash
-filmcraft-cli --project p.fcproj --save exec timeline.razor seconds=3.5    # key=value params, JSON when they parse
-filmcraft-cli --project p.fcproj export out.mp4                            # format from the extension; waits for the job
+filmcraft-cli --demo --save-as p.fcproj exec file.newBin name=Selects     # a project to work on, from the built-in demo
+filmcraft-cli --project p.fcproj --save exec timeline.razor seconds=3.5    # key=value params, JSON when they parse; cuts every track
 filmcraft-cli --project p.fcproj --save run script.jsonl                   # lines of {"id": "…", "params": {…}}; stops at the first failure
+filmcraft-cli --project p.fcproj inspect sequence --compact                # tracks, items, markers as JSON (ticks: 254016000000 per second)
+filmcraft-cli --project p.fcproj render --seconds 2 --out f.png --scale 0.5   # one Program frame
+filmcraft-cli --project p.fcproj export out.mp4 --start 1 --end 5 --scale 0.5 # format from the extension; waits for the job
+filmcraft-cli probe out.mp4 --compact                                      # codec, size, duration (ticks)
 filmcraft-cli commands razor; filmcraft-cli describe timeline.razor        # the catalogue
 filmcraft-cli mcp --project p.fcproj                                       # MCP on stdio, in-process: no window
 ```
 
+All tested on 0.20.1 (checked with `inspect`, `probe`, a rendered frame and a measured WAV). Add `--data-dir DIR` to keep a run away from the
+person's export presets.
+- **`--save` / `--save-as` write only after `exec` or `run`**: after `inspect` nothing is saved.
+- `markers.add` with a top-level `seconds: 2.0` lands at 2 s; it's a `{"seconds"}` object as `time` that falls back to 0 (pitfalls below).
+- **MCP exports are jobs.** `command_run {id: "file.exportMedia", params: {path, …}}` returns `{job}` at once; poll `jobs.list` until that job's
+  `finished` is true before ending the session, or the export dies with it (an empty or missing file). There is no `jobs.wait`.
+- MCP tools: `command_run`, `command_batch`, `sequence_inspect`, `project_inspect`, `media_import`, `render_frame {seconds, max_side}` (returns
+  the image inline; it takes no path), plus `ui_*` tools that need the app.
+- **No folder confinement:** `mcp` has no `--automation-*-root` options, so it can read and write anywhere. Give it absolute paths in a folder
+  made for the job.
+
 `filmcraft-cli --bridge 127.0.0.1:P …` and `mcp --bridge` drive a running app (they need its token): don't use them on the person's app
-without asking. Headless has no folder confinement.
+without asking.
 
 ## Teaching fundamentals
 
