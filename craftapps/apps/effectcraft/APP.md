@@ -145,8 +145,8 @@ replay script) help while scripting. Control methods beyond commands: grep `craf
 
 ## Headless
 
-Untested here: `effectcraft-cli` ships separately on macOS (`effectcraft-cli-<version>-macos-universal.zip` in the GitHub release; the
-`.app` holds only the desktop app) and wasn't installed. Upstream documents:
+`effectcraft-cli` ships separately on macOS (`effectcraft-cli-<ver>-macos-universal.zip` in the GitHub release), installed at
+`~/.local/bin/effectcraft-cli` by `update_craft_cli.py effectcraft`. Its catalogue is the app's (763 commands in 0.24.1).
 
 ```bash
 effectcraft-cli exec comp.new --params '{"name":"Main","width":1280,"height":720}' --empty --save-as main.ecproj
@@ -154,11 +154,14 @@ effectcraft-cli set Main '#1' transform/position '[100,360]' --time 0 main.ecpro
 effectcraft-cli run --commands steps.json --empty --save-as main.ecproj   # [{"command", "params"}…] or JSON Lines; stops at a failure
 effectcraft-cli render-frame main.ecproj --time 1 --max-side 640 --out f.png --json
 effectcraft-cli render main.ecproj --comp Main --out main.mp4             # the Render Queue, headless
-effectcraft-cli script build.jsx --save-as main.ecproj                    # After Effects scripts
-effectcraft-cli mcp                                                       # MCP on stdio, in-process: no window
+effectcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, in-process: no window
+effectcraft-cli script build.jsx --save-as main.ecproj                    # After Effects scripts (untested; refused under roots)
 ```
 
-Each run opens the **demo project** unless given a project or `--empty`. `--bridge PORT` (and `mcp --bridge`) drive a running app instead:
+All but `script` tested on 0.24.1: frames and a 48-frame H.264 render checked, `set` moved the layer as expected. MCP tools include
+`execute_command {command, params}`, `batch`, `render_frame {time, path, max_side}`, `save_project`, `get_comp`, `set_property`,
+`add_keyframe`; with roots, a save outside them is refused. Each run opens the **demo project** unless given a project or `--empty`
+(`mcp` starts empty). Headless renders use little memory, but keep the VR caveat under Pitfalls in mind there too. `--bridge PORT` (and `mcp --bridge`) drive a running app instead:
 don't use it on the person's app without asking.
 
 ## Teaching fundamentals

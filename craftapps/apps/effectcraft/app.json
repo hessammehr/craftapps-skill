@@ -1,7 +1,7 @@
 {
   "id": "effectcraft", "name": "EffectCraft", "kind": "motion graphics and compositing (After Effects-style)",
   "binary": {"darwin": "/Applications/EffectCraft.app/Contents/MacOS/EffectCraft", "linux": "effectcraft", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/EffectCraft/effectcraft.exe"},
-  "cli": {"linux": "effectcraft-cli", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/EffectCraft/effectcraft-cli.exe"},
+  "cli": {"darwin": "~/.local/bin/effectcraft-cli", "linux": "effectcraft-cli", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/EffectCraft/effectcraft-cli.exe"},
   "port": {"default": 12352, "env": "EFFECTCRAFT_CONTROL_PORT"},
   "profile_env": "EFFECTCRAFT_CONFIG_DIR",
   "auth": {"kind": "none"},
