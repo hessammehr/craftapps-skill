@@ -108,17 +108,21 @@ Control methods beyond commands (`ui.click`, `ui.render`, `ui.screenshot`…): g
 
 ## Headless
 
-Untested here: `wordcraft-cli` ships separately on macOS (`wordcraft-cli-<ver>-macos-universal.zip` in the GitHub release) and wasn't installed.
-Upstream documents:
+`wordcraft-cli` ships separately on macOS (`wordcraft-cli-<ver>-macos-universal.zip` in the GitHub release), installed at
+`~/.local/bin/wordcraft-cli` by `update_craft_cli.py wordcraft`. Its catalogue is the app's minus the four `ui.print*` commands.
 
 ```bash
 wordcraft-cli convert report.docx report.pdf [--strict]   # docx, pdf, odt, rtf, html, md, tex, txt, png; --strict: exit 3 if a glyph or picture is missing
-wordcraft-cli text report.docx; wordcraft-cli inspect report.docx
+wordcraft-cli render report.docx page1.png --page 1        # one page as PNG
+wordcraft-cli text report.docx; wordcraft-cli inspect report.docx   # plain text; structure as JSON (blocks, runs with their props)
 wordcraft-cli run --template sample --cmd 'select.text={"text":"Membership"}' --cmd format.bold --save out.docx
-wordcraft-cli run --script job.json                        # {"file"?, "template"?, "commands": [...], "save": ["out.docx", "out.pdf"]}
+wordcraft-cli run --script job.json                        # {"file"?, "template"?, "commands": [{"command", "params"?} | id, ...], "save": ["out.docx", "out.pdf"]}
 wordcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, no window
 ```
 
+All tested on 0.18.1 (checked with `inspect` and a render). MCP tools include `new_document`, `open_document`, `type_text`, `select_text`,
+`execute {command, params}`, `batch`, `save_document {path}` (the extension picks docx or pdf) and `render_page`, which returns the image inline
+rather than writing a file. Paths outside the roots are refused ("automation path rejected").
 `wordcraft-cli mcp --connect` drives a running app: don't use it on the person's app without asking.
 
 ## Teaching fundamentals

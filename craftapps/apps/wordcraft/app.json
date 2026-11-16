@@ -1,7 +1,7 @@
 {
   "id": "wordcraft", "name": "WordCraft", "kind": "word processor (Word-style)",
   "binary": {"darwin": "/Applications/WordCraft.app/Contents/MacOS/WordCraft", "linux": "wordcraft", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/WordCraft/wordcraft.exe"},
-  "cli": {"linux": "wordcraft-cli", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/WordCraft/wordcraft-cli.exe"},
+  "cli": {"darwin": "~/.local/bin/wordcraft-cli", "linux": "wordcraft-cli", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/WordCraft/wordcraft-cli.exe"},
   "port": {"default": 12348, "env": "WORDCRAFT_CONTROL_PORT"},
   "profile_env": "WORDCRAFT_PROFILE_DIR",
   "auth": {"kind": "key_file", "env": "WORDCRAFT_CONTROL_KEY", "key_file": "control-key.local-{port}",
