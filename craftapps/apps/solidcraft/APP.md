@@ -8,7 +8,7 @@ features, weldments, motion studies and rendering. Read `SKILL.md` first; this f
 - **Auth:** a per-launch token, read from `control/<port>.token` next to `current.port`.
 - **Grouping:** `engine.batch` rolls everything back on failure (at most 10,000 commands); each step stays its own undo entry. `edit.checkpoint` →
   `edit.restore_checkpoint` returns to a point, undo history included.
-- **Surface:** `craft.py solidcraft families`. Sweep: 570 commands, 457 run or refuse with a stated reason on a scratch part, 113 skipped for outside effects, none hung.
+- **Surface:** `craft.py solidcraft families`. Sweep (0.43.0): 658 commands, 515 run or refuse with a stated reason on a scratch part, 143 skipped for outside effects, none hung.
 
 ## How a design works
 
@@ -72,20 +72,21 @@ A click picks what's visible at that point, occluders included: hide what's in t
 
 | Family | What |
 |---|---|
-| `sketch` (126) | lines, rectangles, circles, arcs, splines, slots, polygons, `constraint.*`, `dimension`, project, offset, trim; 3D sketches |
-| `solid` (36) | `extrude revolve sweep loft pipe coil rib web emboss thread hole shell draft fillet chamfer combine mirror pattern.* press_pull offset_face move split_*`, primitives |
+| `sketch` (132) | lines, rectangles, circles, arcs, splines, slots, polygons, `constraint.*`, `dimension`, project, offset, trim; 3D sketches |
+| `solid` (37) | `extrude revolve sweep loft pipe coil rib web emboss thread hole shell draft fillet chamfer combine mirror pattern.* press_pull offset_face move split_*`, primitives |
 | `surface` (19) | `boundary patch stitch thicken extend trim loft offset ruled blend fair fillet match` |
-| `sheet` (13), `frame` (4), `plastic` (7) | sheet metal with flat patterns and DXF, weldment members, plastic bosses, lips, snap fits |
-| `construct` (20) | planes, axes and points to build from |
+| `sheet` (13), `frame` (5), `plastic` (7) | sheet metal with flat patterns and DXF, weldment members, plastic bosses, lips, snap fits |
+| `construct` (23) | planes, axes and points to build from |
 | `parameters` (13), `config` (8) | named values, and configuration tables (variants of a design) |
 | `timeline` (22), `browser` (9) | History: `edit redefine reorder suppress rollback roll_to group inspect dependents` |
 | `component` (32), `occurrence` (7), `explode` (4), `parts` (4) | assembly structure, linked designs, positions, exploded views, fasteners |
-| `joint` (18), `motion` (11), `contact` (7) | joints, drives, gears, motion studies, plots, collisions |
-| `inspect` (19), `assembly` (2), `model` (3), `expr` (1) | measure, section, interference, clearance, zebra, curvature, BOM, mass properties |
-| `material` (8), `appearance` (10), `canvas` (6) | physical materials, looks, decals, canvases |
-| `render` (60) | environment, lights, cameras, shots, the path-traced render workspace |
-| `file` (16), `doc` (4), `library` (3), `pointcloud` (4), `mesh` (1) | save, export, insert; recovery; point clouds; mesh conversion |
-| `view` (40), `select` (4), `edit` (5), `settings` (7) | view tools, selection, undo, checkpoints, setting profiles |
+| `joint` (19), `motion` (11), `contact` (7) | joints, drives, gears, motion studies, plots, collisions |
+| `inspect` (21), `assembly` (4), `model` (5), `expr` (1) | measure, section, interference, clearance, zebra, curvature, BOM, mass properties |
+| `material` (8), `appearance` (10), `canvas` (7) | physical materials, looks, decals, canvases |
+| `render` (65) | environment, lights, cameras, shots, the path-traced render workspace |
+| `file` (19), `doc` (4), `library` (3), `pointcloud` (5), `mesh` (1) | save, export, insert; recovery; point clouds; mesh conversion |
+| `view` (45), `select` (4), `edit` (5), `settings` (7) | view tools, selection, undo, checkpoints, setting profiles |
+| `panel` (25), `layout` (5), `tab` (8), `note` (4) | the window's panels and layouts, document tabs, notes |
 
 Control methods beyond commands (`ui.*`): grep `craft.py solidcraft docs` for `| \`ui.`.
 
@@ -125,22 +126,26 @@ constrain and dimension until it's fully defined, finish, then make a feature fr
 Measure after anything you didn't draw yourself, and compare with the source: each body has `volume_mm3` and `closed`. `inspect.measure` (a command,
 so the same headless and live) gives every body in world placement, those in placed components included; `inspect_design` lists only the design's
 own bodies, so it misses an assembly's parts. `joint.list` gives the joints and any conflicts. To check a saved design rather than its cached result,
-run `timeline.compute_all` after opening it. In version 0.30.1 these needed checking:
+run `timeline.compute_all` after opening it. In version 0.43.0 these needed checking:
 
-- **STEP from Open CASCADE** (FreeCAD and others): toroidal fillet faces can arrive as an open body, with `closed: false` and no volume. The reply of
-  `file.insert_step` has no warning; the timeline does. Exporting the shape as NURBS first (FreeCAD: `shape.toNurbs().exportStep(…)`) imported cleanly.
-  `surface.stitch` closed such a body but with the wrong volume. Helical B-spline solids (threads, springs) came in as closed, with absurd volumes
-  (−8e24 mm³) or plausible wrong ones (a thread at 1,863 mm³ instead of 3,202); import those as a mesh.
+- **Designs saved by earlier versions:** after `timeline.compute_all`, some fillets and chamfers fail with "the reference `…` no longer exists as it
+  was picked; reselect it", and the body comes back without them (a filleted cap measured as the plain cylinder). The cached result looks right
+  until recomputed. Read each timeline entry's `error` (`inspect_design` → `timeline`), then re-pick: `timeline.inspect {feature}` lists the
+  world points it holds, and `timeline.edit {feature, set: {"edges": [those points]}}` resolved them again, restoring the volume.
+- **STEP from Open CASCADE** (FreeCAD and others): toroidal fillet faces can arrive closed but with the wrong volume (2,352 mm³ instead of
+  6,029), and helical B-spline solids (threads, springs) as an open body (`closed: false`). The reply of `file.insert_step` has no warning.
+  Exporting the shape as NURBS first (FreeCAD: `shape.toNurbs().exportStep(…)`) imported cleanly; import threads as a mesh. Simple generated
+  tori and helical sweeps import correctly.
 - **Body names** of a STEP import come from its header ("Open CASCADE STEP translator 7.8 1"): pass `name`, or rename after.
-- **Linked designs:** `component.insert_design` refuses a design holding only meshes ("no solid bodies to link"; insert the mesh instead), and once
-  linked a body measured 34.8 mm³ that was 50.3 mm³ in its own design. Compare the linked bodies' volumes with the source.
+- **Linked designs:** `component.insert_design` refuses a design holding only meshes ("no solid bodies to link"; insert the mesh instead).
+  Linked bodies now keep their volume (0.30.1 lost a third of one); compare with the source anyway.
 - **Mesh bodies** can be moved, measured and exported, not used in booleans or features. `mesh.convert {body}` rebuilds a closed mesh of constant
   section (prisms, cylinders) as a solid with planar and cylindrical faces, which can: an STL cylinder came back closed, within 0.02% of its volume.
   `save` refused a design holding a 6.9M-triangle mesh ("design container: mesh too large"); 4M saved.
-- **Kernel refusals and hangs:** some booleans (solids that only touch), fillets ("only straight edges can be blended", "the edge is smooth"), extrudes and
-  holes failed or never answered where FreeCAD succeeded. Headless, give each call a time limit (above); live, `ui.inspect` shows `busy`. Whether a
-  call hangs can depend on the session: a fillet and a hole that hung late in a long session failed with an error within 25 s in a fresh one, while an
-  extrude and a combine hung in both. A call that hung may be worth one retry in a new session.
+- **Kernel refusals and hangs:** most booleans, fillets (curved edges included), holes and combines that failed or hung in 0.30.1 now match FreeCAD.
+  Still refused: shells of freeform bodies ("the offset is refused … no certified bound") and fillets of smooth edges (nothing to round). One
+  multi-profile extrude cut still never answers. Headless, give each call a time limit (above); live, `ui.inspect` shows `busy`. Whether a call
+  hangs can depend on the session, so a call that hung may be worth one retry in a new session.
 
 These change from release to release: test before working around them, and drop a workaround once it is no longer needed.
 

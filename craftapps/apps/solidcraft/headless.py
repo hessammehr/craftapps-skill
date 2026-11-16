@@ -64,7 +64,7 @@ class Session:
         except (ValueError, IndexError):
             return {"text": text}
 
-    def run(self, command, timeout=None, **params):
+    def run(self, command, /, timeout=None, **params):
         """One command (`craft.py solidcraft params COMMAND` documents it)."""
         return self.tool("execute", timeout=timeout, command=command, params=params, verbose=False)
 
