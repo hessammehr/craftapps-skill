@@ -25,10 +25,11 @@ from craft import Craft, CraftError  # noqa: E402
 SKIP = re.compile(r"quit|exit|close|crash|^help\.|discord|website|github|update|print|reveal|send_to|easyprint|slicer|install|plugin"
                   r"|^prefs|^settings|shortcut|workspace|recover|^script\.|^file\.|^doc\.|^app\.|import|export|load|save|open|place|relink"
                   r"|^ui\.|^window\.|^diagnostics|^engine\.|agent|language|purge|^links\.|^library\.|^book\.|render\.|^data\.|droplet|automate|^actions\.|^addon\.|folder"
-                  r"|readAloud|researcher|fullScreen|newWindow")
+                  r"|readAloud|researcher|fullScreen|newWindow|^show\.|addToDictionary")
 PARAMS = re.compile(r"missing|must |invalid param|required|expected|needs? a|give |unknown param|is not a|not a valid", re.I)
 CONTEXT = re.compile(r"not available|no selection|nothing selected|select |no document|no active|requires|while |no such|not found|no object|no layer|there is no|isn't|none |empty|only ", re.I)
 SEEDS = {
+    "deckcraft": [("file.new", {}), ("slide.new", {"layout": "titleAndContent", "title": "sweep", "body": "one\ntwo"}), ("shape.insert", {"preset": "rect", "rect": [100, 300, 200, 120], "text": "x"})],
     "vectorcraft": [("file.new", {"width": 400, "height": 300, "units": "Points"}), ("shape.rectangle", {"x": 40, "y": 40, "width": 100, "height": 80})],
     "photocraft": [("file.new", {"width": 400, "height": 300, "name": "sweep"}), ("select.rect", {"x": 50, "y": 50, "width": 100, "height": 80})],
     "designcraft": [("file.new", {"preset": "A4"}), ("frame.create", {"rect": [40, 40, 300, 300], "content": "text"})],

@@ -5,7 +5,7 @@ Most apps share a transport and `engine.execute` / `engine.commands`, and differ
 1. **Find how it starts.** `<APP>.app/Contents/Resources/README.md`, its upstream `docs/control-protocol.md`, the binary's
    `--help`. Note the port flag and environment variable, the isolated-profile variable, any token, and any required file roots.
 2. **Write `apps/<app>/app.json`.** Copy the closest app's. Fields:
-   - `binary`, `cli`: per platform. `port`: `default` (an unused one) and `env`. `profile_env`.
+   - `binary`, `cli`: per platform. `port`: `default` (an unused one) and `env`. `profile_env` (with no profile variable, `"HOME"` isolates an app whose settings follow `$HOME`, as DeckCraft).
    - `auth`: `{"kind": "none"}`; `{"kind": "auth_request", "token_file_flag": …}` (first request is `auth`, as PhotoCraft);
      `{"kind": "token_field", "token_dir": …, "port_file": …}` (a `token` on the first request, as SolidCraft);
      `{"kind": "key_file", "key_dir": …, "key_file": "control-key.local-{port}"}` (a key file the app writes in its profile, sent top level on an
