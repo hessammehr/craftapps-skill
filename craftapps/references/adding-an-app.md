@@ -7,7 +7,9 @@ Most apps share a transport and `engine.execute` / `engine.commands`, and differ
 2. **Write `apps/<app>/app.json`.** Copy the closest app's. Fields:
    - `binary`, `cli`: per platform. `port`: `default` (an unused one) and `env`. `profile_env`.
    - `auth`: `{"kind": "none"}`; `{"kind": "auth_request", "token_file_flag": …}` (first request is `auth`, as PhotoCraft);
-     `{"kind": "token_field", "token_dir": …, "port_file": …}` (a `token` on the first request, as SolidCraft).
+     `{"kind": "token_field", "token_dir": …, "port_file": …}` (a `token` on the first request, as SolidCraft);
+     `{"kind": "key_file", "key_dir": …, "key_file": "control-key.local-{port}"}` (a key file the app writes in its profile, sent top level on an
+     `auth` request, as WordCraft).
    - `roots` if it refuses paths without them. `batch`, `undo_group`, `render` where it has them. `screenshot_params` if a capture takes focus.
      `docs`: raw URLs of its protocol docs.
 3. **Write `apps/<app>/adapter.py`.** Functions: `state`, `inspect`, `history_len`, `open`, `save`, `export`, `render`, `tree`, `dialog_info`,

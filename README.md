@@ -9,6 +9,7 @@ on what you've selected, or builds whole results independently while you watch. 
 | [SolidCraft](https://github.com/tangency-labs/solidcraft) | Fusion | parametric parts, assemblies and joints, STEP import and export |
 | [PhotoCraft](https://github.com/storytold/photocraft) | Photoshop | non-destructive layers, masks, annotation, batch processing |
 | [DesignCraft](https://github.com/storytold/designcraft) | InDesign | multi-page layouts, styles, tables, PDF export |
+| [WordCraft](https://github.com/storytold/wordcraft) | Word | reports and letters, styles, captions, footnotes, tracked changes, DOCX and PDF |
 
 [![Two prompts, one figure: an agent builds a Michaelis–Menten figure in VectorCraft, then a revised v2 on a second artboard](media/demo.gif)](media/demo.mp4)
 

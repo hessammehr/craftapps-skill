@@ -1,6 +1,6 @@
 ---
 name: craftapps
-description: Drive the Craft desktop apps through their JSON control ports, either as a live copilot in the window the person is using or independently, and teach them to do the same by hand. Covers VectorCraft (vector graphics, Illustrator-style), SolidCraft (parametric 3D CAD, Fusion-style), PhotoCraft (raster editing, Photoshop-style) and DesignCraft (page layout, InDesign-style), and moving work between them. Use whenever the person mentions any of these apps, asks to draw, model, retouch, lay out, revise or export something in them, asks for help with what they have open, or asks how to do something in them or in the apps they resemble.
+description: Drive the Craft desktop apps through their JSON control ports, either as a live copilot in the window the person is using or independently, and teach them to do the same by hand. Covers VectorCraft (vector graphics, Illustrator-style), SolidCraft (parametric 3D CAD, Fusion-style), PhotoCraft (raster editing, Photoshop-style), DesignCraft (page layout, InDesign-style) and WordCraft (word processing, Word-style), and moving work between them. Use whenever the person mentions any of these apps, asks to draw, model, retouch, lay out, write, revise or export something in them, asks for help with what they have open, or asks how to do something in them or in the apps they resemble.
 ---
 
 # Craft apps
@@ -14,6 +14,7 @@ drives them all; each app's details live in `apps/<app>/`. **Read this file, the
 | SolidCraft | Fusion | `apps/solidcraft/APP.md` | `.sc`, STEP, IGES, STL, 3MF, OBJ, URDF, DXF |
 | PhotoCraft | Photoshop | `apps/photocraft/APP.md` | `.pcraft`, PSD, PNG, JPEG, TIFF, WebP, EXR |
 | DesignCraft | InDesign | `apps/designcraft/APP.md` | `.designcraft`, IDML, INDD (read), PDF, EPUB |
+| WordCraft | Word | `apps/wordcraft/APP.md` | `.docx`, `.doc` (read), ODT, RTF, HTML, Markdown, LaTeX, PDF |
 
 Below, `craft.py` means `uv run <this skill's folder>/scripts/craft.py`.
 
@@ -85,6 +86,7 @@ The apps differ, so `c.batch` and `c.seq` use what each one offers:
 | VectorCraft | `command.batch` | everything rolled back | one step |
 | SolidCraft | `engine.batch` | everything rolled back | one step per command; `edit.checkpoint` / `edit.restore_checkpoint` return to a point |
 | DesignCraft | steps one by one; `script.run {text}` checks all commands first and takes `$N.path` references | stops at the failure | one step per command |
+| WordCraft | steps one by one | steps undone by `craft.py` | one step per command; consecutive typing merges into one |
 | PhotoCraft | steps one by one (`batch` exists only in `photocraft-cli serve`) | steps undone by `craft.py` | one history state per command; `history.newSnapshot` marks a point |
 
 `c.seq` also lets a step use an earlier result: `{"id": "$0.id"}`.
@@ -107,11 +109,12 @@ Read the images you produce. `compare.py` gives the share of changed pixels and 
 | SolidCraft → PhotoCraft or DesignCraft | `craft.py solidcraft render x.png`, with the view set first |
 | PhotoCraft → DesignCraft | `craft.py photocraft export x.png` (a flattened copy), then `file.place` |
 | VectorCraft → DesignCraft | export PDF or SVG, then `file.place`; details in `apps/designcraft/APP.md` |
+| Any app → WordCraft | export or render a PNG, then `insert.picture {path, width}` at the caret |
 | LaTeX → VectorCraft or DesignCraft | `scripts/latex_math.py --app …`: math, mhchem and siunitx as vector art on a baseline |
 
 Check the result in the target app, not only that the export succeeded.
 
 ## 8. Adding an app
 
-The suite has more apps (DeckCraft, WordCraft, PdfCraft, SoundCraft…). `references/adding-an-app.md` covers it: a manifest, an adapter,
+The suite has more apps (DeckCraft, PdfCraft, SoundCraft…). `references/adding-an-app.md` covers it: a manifest, an adapter,
 a sweep with `scripts/sweep.py`, then an `APP.md` from real tasks.

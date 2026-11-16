@@ -156,6 +156,12 @@ class Craft:
             return os.environ[auth["env"]]
         if auth["kind"] == "token_field":
             p = Path(_path(auth["token_dir"][PLATFORM])) / f"{self.port}.token"
+        elif auth["kind"] == "key_file":  # <settings>/control-key.local-<port>; an isolated launch notes its profile folder
+            prof = CACHE / f"{self.app}-{self.port}.profile"
+            d = prof.read_text().strip() if prof.exists() else _path(auth["key_dir"][PLATFORM])
+            p = Path(d) / auth["key_file"].format(port=self.port)
+            if not p.exists() and not prof.exists():
+                raise CraftError(f"{self.m['name']}: no control key at {p}. Start it with `craft.py {self.app} launch`.")
         else:
             p = Path(self._token_file) if self._token_file else CACHE / f"{self.app}.token"
         if not p.exists():
@@ -173,8 +179,12 @@ class Craft:
             raise CraftError(f"can't reach {self.m['name']} on port {self.port} ({e}). {hint}") from None
         self._file = self._sock.makefile("rb")
         self._authed = False
-        if self.m.get("auth", {}).get("kind") == "auth_request":
+        kind = self.m.get("auth", {}).get("kind")
+        if kind == "auth_request":
             self._exchange({"id": "auth", "method": "auth", "params": {"token": self._token()}}, check=True)
+            self._authed = True
+        elif kind == "key_file":  # the key goes top level on the auth request
+            self._exchange({"id": "auth", "method": "auth", "key": self._token()}, check=True)
             self._authed = True
 
     def close(self):
@@ -405,7 +415,7 @@ def _where(cmd: dict, menus: list) -> str:
         return " > ".join(mm[0]["path"] + [mm[0]["label"]]) + (f" (+{len(mm) - 1})" if len(mm) > 1 else "")
     if cmd.get("tab") or cmd.get("panel"):
         return "ribbon: " + " > ".join(x for x in (cmd.get("tab"), cmd.get("panel")) if x)
-    return " > ".join(cmd.get("menu") or []) or "-"
+    return " > ".join(cmd.get("menu") or []) or cmd.get("location") or "-"  # WordCraft: the ribbon path
 
 
 def cmd_find(cat, words, show_params=False, everywhere=False):
@@ -495,6 +505,11 @@ def launch(c: Craft, isolated=False, port=None, file=None, roots=None) -> dict:
         prof = tempfile.mkdtemp(prefix=f"craft-{m['id']}-profile-")
         env[m["profile_env"]] = prof
         info["profile"] = prof
+        if m.get("auth", {}).get("kind") == "key_file":  # its key file is written in this profile
+            CACHE.mkdir(parents=True, exist_ok=True)
+            (CACHE / f"{m['id']}-{port}.profile").write_text(prof)
+    elif m.get("auth", {}).get("kind") == "key_file":
+        (CACHE / f"{m['id']}-{port}.profile").unlink(missing_ok=True)
     if m.get("auth", {}).get("token_file_flag"):
         CACHE.mkdir(parents=True, exist_ok=True)
         tf = Path(tempfile.mkdtemp(prefix="craft-token-")) / "control.token" if isolated else CACHE / f"{m['id']}.token"
