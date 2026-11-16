@@ -1,6 +1,6 @@
 ---
 name: craftapps
-description: Drive the Craft desktop apps through their JSON control ports, either as a live copilot in the window the person is using or independently, and teach them to do the same by hand. Covers VectorCraft (vector graphics, Illustrator-style), SolidCraft (parametric 3D CAD, Fusion-style), PhotoCraft (raster editing, Photoshop-style), DesignCraft (page layout, InDesign-style), WordCraft (word processing, Word-style) and DeckCraft (presentations, PowerPoint-style), and moving work between them. Use whenever the person mentions any of these apps, asks to draw, model, retouch, lay out, write, present, revise or export something in them, asks for help with what they have open, or asks how to do something in them or in the apps they resemble.
+description: Drive the Craft desktop apps through their JSON control ports, either as a live copilot in the window the person is using or independently, and teach them to do the same by hand. Covers VectorCraft (vector graphics, Illustrator-style), SolidCraft (parametric 3D CAD, Fusion-style), PhotoCraft (raster editing, Photoshop-style), DesignCraft (page layout, InDesign-style), WordCraft (word processing, Word-style), DeckCraft (presentations, PowerPoint-style) and PdfCraft (PDF review and editing, Acrobat-style), and moving work between them. Use whenever the person mentions any of these apps, asks to draw, model, retouch, lay out, write, present, annotate, revise or export something in them, asks for help with what they have open, or asks how to do something in them or in the apps they resemble.
 ---
 
 # Craft apps
@@ -16,6 +16,7 @@ drives them all; each app's details live in `apps/<app>/`. **Read this file, the
 | DesignCraft | InDesign | `apps/designcraft/APP.md` | `.designcraft`, IDML, INDD (read), PDF, EPUB |
 | WordCraft | Word | `apps/wordcraft/APP.md` | `.docx`, `.doc` (read), ODT, RTF, HTML, Markdown, LaTeX, PDF |
 | DeckCraft | PowerPoint | `apps/deckcraft/APP.md` | `.pptx`, `.deckcraft`, PDF, PNG, GIF |
+| PdfCraft | Acrobat | `apps/pdfcraft/APP.md` | PDF; export to DOCX, PPTX, HTML, RTF, text, images |
 
 Below, `craft.py` means `uv run <this skill's folder>/scripts/craft.py`.
 
@@ -89,6 +90,7 @@ The apps differ, so `c.batch` and `c.seq` use what each one offers:
 | DesignCraft | steps one by one; `script.run {text}` checks all commands first and takes `$N.path` references | stops at the failure | one step per command |
 | WordCraft | steps one by one | steps undone by `craft.py` | one step per command; consecutive typing merges into one |
 | DeckCraft | steps one by one | stops at the failure, nothing undone | one step per command |
+| PdfCraft | steps one by one; commands take no parameters | stops at the failure, nothing undone | one step per command |
 | PhotoCraft | steps one by one (`batch` exists only in `photocraft-cli serve`) | steps undone by `craft.py` | one history state per command; `history.newSnapshot` marks a point |
 
 `c.seq` also lets a step use an earlier result: `{"id": "$0.id"}`.
@@ -119,5 +121,5 @@ Check the result in the target app, not only that the export succeeded.
 
 ## 8. Adding an app
 
-The suite has more apps (PdfCraft, SoundCraft, FilmCraft…). `references/adding-an-app.md` covers it: a manifest, an adapter,
+The suite has more apps (SoundCraft, FilmCraft, EffectCraft…). `references/adding-an-app.md` covers it: a manifest, an adapter,
 a sweep with `scripts/sweep.py`, then an `APP.md` from real tasks.

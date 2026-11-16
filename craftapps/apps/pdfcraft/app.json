@@ -1,0 +1,11 @@
+{
+  "id": "pdfcraft", "name": "PdfCraft", "kind": "PDF editor (Acrobat-style)",
+  "binary": {"darwin": "/Applications/PdfCraft.app/Contents/MacOS/PdfCraft", "linux": "pdfcraft", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/PdfCraft/pdfcraft.exe"},
+  "cli": {"linux": "pdfcraft-cli", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/PdfCraft/pdfcraft-cli.exe"},
+  "port": {"default": null},
+  "profile_env": "HOME",
+  "auth": {"kind": "control_file", "flag": "--control", "file": "~/.cache/craftapps/pdfcraft-control/control.json"},
+  "launch_args": ["--new-window"],
+  "commands": {"list": "ui.commands", "run": "ui.command", "id_key": "id", "params": false},
+  "docs": ["https://raw.githubusercontent.com/storytold/pdfcraft/main/README.md", "https://raw.githubusercontent.com/storytold/pdfcraft/main/docs/mcp.md", "https://raw.githubusercontent.com/storytold/pdfcraft/main/crates/automation/README.md"]
+}

@@ -26,6 +26,11 @@ SKIP = re.compile(r"quit|exit|close|crash|^help\.|discord|website|github|update|
                   r"|^prefs|^settings|shortcut|workspace|recover|^script\.|^file\.|^doc\.|^app\.|import|export|load|save|open|place|relink"
                   r"|^ui\.|^window\.|^diagnostics|^engine\.|agent|language|purge|^links\.|^library\.|^book\.|render\.|^data\.|droplet|automate|^actions\.|^addon\.|folder"
                   r"|readAloud|researcher|fullScreen|newWindow|^show\.|addToDictionary")
+# per app: commands that pick or write files through a native panel the channel can't close, or reshape the window
+APP_SKIP = {
+    "pdfcraft": re.compile(r"^create\.(file|multiple|multiple_separate|images|clipboard)$|attach$|^edit\.image$|^page\.(insert|extract|split|combine)$|merge_data"
+                           r"|recognize_batch|^view\.(full_screen|toggle_interface|read_mode|split)$|summarize|^a11y\.report$|^optimize\.|^sign\.(digital|certify)"),
+}
 PARAMS = re.compile(r"missing|must |invalid param|required|expected|needs? a|give |unknown param|is not a|not a valid", re.I)
 CONTEXT = re.compile(r"not available|no selection|nothing selected|select |no document|no active|requires|while |no such|not found|no object|no layer|there is no|isn't|none |empty|only ", re.I)
 SEEDS = {
@@ -33,6 +38,7 @@ SEEDS = {
     "vectorcraft": [("file.new", {"width": 400, "height": 300, "units": "Points"}), ("shape.rectangle", {"x": 40, "y": 40, "width": 100, "height": 80})],
     "photocraft": [("file.new", {"width": 400, "height": 300, "name": "sweep"}), ("select.rect", {"x": 50, "y": 50, "width": 100, "height": 80})],
     "designcraft": [("file.new", {"preset": "A4"}), ("frame.create", {"rect": [40, 40, 300, 300], "content": "text"})],
+    "pdfcraft": [("create.blank", {})],  # runs commands by id only: a blank page to act on
     "wordcraft": [("file.new", {}), ("text.insert", {"text": "Sweep text\nSecond paragraph", "paragraphs": True}), ("select.text", {"text": "Sweep"})],
     "solidcraft": [("file.new", {}), ("sketch.create", {"plane": "XY"}), ("sketch.rectangle.two_point", {"p0": [0, 0], "p1": [40, 30]}), ("sketch.finish", {}), ("solid.extrude", {"distance": 20})],
 }
@@ -44,7 +50,7 @@ def main():
     port = int(a[a.index("--port") + 1]) if "--port" in a else None
     tf = a[a.index("--token-file") + 1] if "--token-file" in a else None
     c = Craft(app, port=port, timeout=45, token_file=tf)
-    cmds = c.call("engine.commands")
+    cmds = c.commands()
 
     def seed():
         for cmd, p in SEEDS[app]:
@@ -54,7 +60,7 @@ def main():
     res, fails = {}, 0
     for i, x in enumerate(cmds):
         cid = x["id"]
-        if SKIP.search(cid):
+        if SKIP.search(cid) or (app in APP_SKIP and APP_SKIP[app].search(cid)):
             res[cid] = {"class": "skipped"}
             continue
         if i % 40 == 0 and not c.state().get("document"):

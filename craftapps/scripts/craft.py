@@ -106,9 +106,21 @@ def find_process(m: dict) -> dict | None:
         if a.startswith(binary.replace("\\", "/")) or a.lower().split(" ")[0].rsplit("/", 1)[-1] == base:
             port = re.search(r"--control[= ](\d+)", args)
             tok = re.search(r"--control-token-file[= ](\S+)", args)
-            found.append({"pid": pid, "port": int(port.group(1)) if port else None, "token_file": tok.group(1) if tok else None})
+            info = {"pid": pid, "port": int(port.group(1)) if port else None, "token_file": tok.group(1) if tok else None}
+            if m.get("auth", {}).get("kind") == "control_file" and (cf := re.search(r"--control[= ](\S+)", args)):
+                info["control_file"] = cf.group(1)
+                info["port"] = _read_control(cf.group(1)).get("port")
+            found.append(info)
     # an instance with a control port is the one we can talk to
     return next((f for f in found if f["port"]), found[0] if found else None)
+
+
+def _read_control(path) -> dict:
+    """A control file ({port, token, pid}) as the app wrote it; {} if missing or unreadable."""
+    try:
+        return json.loads(Path(path).expanduser().read_text())
+    except (OSError, ValueError):
+        return {}
 
 
 def _listening(port: int, host="127.0.0.1") -> bool:
@@ -133,7 +145,7 @@ class Craft:
 
     # -- finding the app ---------------------------------------------------------
     def _resolve_port(self) -> int:
-        env = os.environ.get(self.m["port"]["env"]) or os.environ.get(self.m["port"].get("legacy_env", ""))
+        env = os.environ.get(self.m["port"].get("env", "")) or os.environ.get(self.m["port"].get("legacy_env", ""))
         proc = find_process(self.m)
         if proc and proc["token_file"]:
             self._token_file = self._token_file or proc["token_file"]
@@ -142,6 +154,11 @@ class Craft:
         if proc and proc["port"]:
             return proc["port"]
         auth = self.m.get("auth", {})
+        if auth.get("kind") == "control_file":  # the app picks a random port and writes it to the file
+            port = _read_control(_path(auth["file"])).get("port")
+            if port:
+                return port
+            raise CraftError(f"{self.m['name']} isn't running with a control file. Start it with `craft.py {self.app} launch`.")
         if auth.get("port_file"):
             pf = Path(_path(auth["token_dir"][PLATFORM])) / auth["port_file"]
             if pf.exists() and pf.read_text().strip().isdigit():
@@ -154,6 +171,8 @@ class Craft:
             return None
         if auth.get("env") and os.environ.get(auth["env"]):
             return os.environ[auth["env"]]
+        if auth["kind"] == "control_file":
+            return self._control().get("token") or ""
         if auth["kind"] == "token_field":
             p = Path(_path(auth["token_dir"][PLATFORM])) / f"{self.port}.token"
         elif auth["kind"] == "key_file":  # <settings>/control-key.local-<port>; an isolated launch notes its profile folder
@@ -168,6 +187,16 @@ class Craft:
             raise CraftError(f"{self.m['name']}: no control token at {p}. Start it with `craft.py {self.app} launch`.")
         return p.read_text().strip()
 
+    def _control(self) -> dict:
+        """control_file apps: the file of the instance on self.port (launch notes where each one is)."""
+        pointer = CACHE / f"{self.app}-{self.port}.control"
+        if pointer.exists() and (ctl := _read_control(pointer.read_text().strip())).get("port") == self.port:
+            return ctl
+        proc = find_process(self.m)
+        if proc and proc.get("control_file") and proc.get("port") == self.port:
+            return _read_control(proc["control_file"])
+        return _read_control(_path(self.m["auth"]["file"]))
+
     def _connect(self):
         self.port = self._resolve_port()
         try:
@@ -180,7 +209,7 @@ class Craft:
         self._file = self._sock.makefile("rb")
         self._authed = False
         kind = self.m.get("auth", {}).get("kind")
-        if kind == "auth_request":
+        if kind in ("auth_request", "control_file"):
             self._exchange({"id": "auth", "method": "auth", "params": {"token": self._token()}}, check=True)
             self._authed = True
         elif kind == "key_file":  # the key goes top level on the auth request
@@ -201,6 +230,9 @@ class Craft:
             reply = json.loads(raw)
             if "event" not in reply:  # subscribed event lines have no id
                 break
+        if "jsonrpc" in reply and "ok" not in reply:  # JSON-RPC 2.0 (PdfCraft): {result} or {error: {message}}
+            reply = {"id": reply.get("id"), "ok": "error" not in reply, "result": reply.get("result"),
+                     "error": (reply.get("error") or {}).get("message")}
         if check and not reply.get("ok"):
             raise CraftError(f"{req['method']}: {reply.get('error')}")
         return reply
@@ -238,7 +270,18 @@ class Craft:
         return reply.get("result")
 
     def run(self, command: str, params: dict | None = None, check: bool = True):
+        cm = self.m.get("commands")
+        if cm:  # an app whose commands run by id only, as its menu does (PdfCraft: ui.command {id})
+            if params and not cm.get("params", True):
+                raise CraftError(f"{self.m['name']} runs commands by id only, without parameters: set options with ui.set, "
+                                 "and fill its dialogs with ui.click / ui.type (see its APP.md)")
+            return self.call(cm["run"], {cm.get("id_key", "id"): command}, check)
         return self.call("engine.execute", {"command": command, "params": params or {}}, check)
+
+    def commands(self) -> list:
+        """The command catalogue: [{id, label, params?, …}]."""
+        r = self.call(self.m.get("commands", {}).get("list", "engine.commands"))
+        return r["commands"] if isinstance(r, dict) and "commands" in r else r
 
     @property
     def adapter(self):
@@ -360,6 +403,8 @@ class Craft:
         return self.adapter.render(self, str(Path(path).expanduser().resolve()), **kw)
 
     def shot(self, path: str):
+        if hasattr(self.adapter, "shot"):  # the app sends the picture back instead of writing it
+            return self.adapter.shot(self, str(Path(path).expanduser().resolve()))
         return self.call("ui.screenshot", {"path": str(Path(path).expanduser().resolve()), **self.m.get("screenshot_params", {})})
 
 
@@ -395,7 +440,10 @@ def catalogue(c: Craft, refresh=False) -> dict:
     f = CACHE / f"{c.app}-{stamp}.json"
     if f.exists() and not refresh:
         return json.loads(f.read_text())
-    cat = {"commands": c.call("engine.commands"), "menus": [], "tools": []}
+    cat = {"commands": c.commands(), "menus": [], "tools": []}
+    for x in cat["commands"]:
+        if isinstance(x.get("menu"), str):  # PdfCraft names one menu
+            x["menu"] = [x["menu"]]
     for key, method in (("menus", "ui.menu.list"), ("tools", "ui.tool.list")):
         r = c.call(method, check=False)
         if isinstance(r, list):
@@ -495,6 +543,8 @@ def launch(c: Craft, isolated=False, port=None, file=None, roots=None) -> dict:
     binary = _path(m["binary"].get(PLATFORM))
     if not binary:
         raise CraftError(f"no known path for {m['name']} on {PLATFORM}")
+    if m.get("auth", {}).get("kind") == "control_file":
+        return _launch_control_file(c, binary, isolated, file)
     port = port or m["port"]["default"]
     if isolated and port == m["port"]["default"]:
         port += 100
@@ -542,6 +592,45 @@ def launch(c: Craft, isolated=False, port=None, file=None, roots=None) -> dict:
             raise CraftError(f"{m['name']} exited at start (code {p.returncode}); see {log.name}")
         time.sleep(0.5)
     raise CraftError(f"{m['name']} didn't open port {port} within a minute; see {log.name}")
+
+
+def _launch_control_file(c: Craft, binary: str, isolated: bool, file=None) -> dict:
+    """Apps given `--control <file>` that pick a random port and write {port, token} to the file (PdfCraft)."""
+    m = c.m
+    env = dict(os.environ)
+    info: dict = {}
+    if isolated:
+        prof = tempfile.mkdtemp(prefix=f"craft-{m['id']}-profile-")
+        env[m["profile_env"]] = prof
+        info["profile"] = prof
+        cf = Path(tempfile.mkdtemp(prefix=f"craft-{m['id']}-control-")) / "control.json"
+    else:
+        cf = Path(_path(m["auth"]["file"]))
+        cf.parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(cf.parent, 0o700)  # the app refuses a control file others could read
+    cf.unlink(missing_ok=True)
+    args = [binary, *m.get("launch_args", []), m["auth"].get("flag", "--control"), str(cf)]
+    if file:
+        args.append(str(Path(file).expanduser().resolve()))
+    CACHE.mkdir(parents=True, exist_ok=True)
+    log = open(CACHE / f"{m['id']}-launch.log", "a")
+    p = subprocess.Popen(args, env=env, stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
+    info.update(pid=p.pid, control_file=str(cf))
+    for _ in range(120):
+        port = _read_control(cf).get("port")
+        if port and _listening(port):
+            (CACHE / f"{m['id']}-{port}.control").write_text(str(cf))
+            c.port, info["port"] = port, port
+            for _ in range(30):
+                try:
+                    c.call("ui.inspect")
+                    return info
+                except CraftError:
+                    time.sleep(0.5)
+        if p.poll() is not None:
+            raise CraftError(f"{m['name']} exited at start (code {p.returncode}); see {log.name}")
+        time.sleep(0.5)
+    raise CraftError(f"{m['name']} didn't write {cf} within a minute; see {log.name}")
 
 
 def bring_to_front(c: Craft):

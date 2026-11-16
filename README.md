@@ -11,6 +11,7 @@ on what you've selected, or builds whole results independently while you watch. 
 | [DesignCraft](https://github.com/storytold/designcraft) | InDesign | multi-page layouts, styles, tables, PDF export |
 | [WordCraft](https://github.com/storytold/wordcraft) | Word | reports and letters, styles, captions, footnotes, tracked changes, DOCX and PDF |
 | [DeckCraft](https://github.com/storytold/deckcraft) | PowerPoint | talks, layouts and themes, charts and tables, notes, transitions, PPTX and PDF |
+| [PdfCraft](https://github.com/storytold/pdfcraft) | Acrobat | reviewing PDFs: highlights and notes, organizing pages, forms, redaction |
 
 [![Two prompts, one figure: an agent builds a Michaelis–Menten figure in VectorCraft, then a revised v2 on a second artboard](media/demo.gif)](media/demo.mp4)
 
