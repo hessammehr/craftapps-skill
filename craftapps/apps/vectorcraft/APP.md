@@ -7,7 +7,7 @@ DXF and `.vectorcraft`. Use Illustrator's vocabulary with the person. Read `SKIL
 - **Grouping:** `command.batch` is atomic and one undo step; `edit.undoGroup.begin/end` groups anything, with Python logic between.
 - **More here:** `recipes.md` (tested snippets), `manual-howto.md` (task → tool/menu for teaching), `protocol.md` (methods),
   `tools.py` (TikZ arrows, SVG units). Worked reasoning: the workflows below.
-- **Surface:** `craft.py vectorcraft families`. Sweep of 0.22.0: 1,352 commands, 846 run or refuse with a stated reason on a scratch document, 506 skipped for outside effects, none hung. `vectorcraft-cli commands` lists 933: it has no window, so no UI or dialog commands.
+- **Surface:** `craft.py vectorcraft families`. Sweep of 0.24.1: 1,429 commands, 879 run or refuse with a stated reason on a scratch document, 550 skipped for outside effects, none hung. `vectorcraft-cli commands` lists the same commands (plus `file.export`), but it has no window: the 446 marked `"ui": true` (dialogs, panels, tool options) are refused headless.
 
 ## Whole-task recipe (tested)
 
@@ -144,11 +144,11 @@ vectorcraft-cli convert fig1.pdf fig1.png --ppi 216                  # any reada
 vectorcraft-cli convert fig1.vectorcraft fig1.svg --outline-text     # no fonts needed to view it
 vectorcraft-cli run --in fig1.vectorcraft --cmd document.find --params '{"text": "heat"}' \
     --cmd text.setText --params '{"id": "$0.matches.0.id", "text": "light"}' --export fig1-light.pdf   # "$N" = step N's result
-vectorcraft-cli commands                                             # the catalogue as JSON (933 in 0.22.0: no UI commands)
+vectorcraft-cli commands                                             # the catalogue as JSON; entries with "ui": true need the app
 vectorcraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR   # MCP on stdio: tool command_run {id, params}
 ```
 
-All tested on 0.22.0. `run` prints one JSON result per step and takes `--commands steps.json` for longer scripts. **Plain `mcp` connects to a running
+All tested on 0.24.1. `run` prints one JSON result per step and takes `--commands steps.json` for longer scripts. **Plain `mcp` connects to a running
 VectorCraft** (127.0.0.1:7979) when there is one. Pass `--headless`, or the roots, which imply it, to keep off the person's app. With roots, any read or
 write outside them is refused ("automation path rejected").
 
@@ -196,6 +196,8 @@ Recolouring and restyling the group works as usual. Manual near-equivalents for 
 ## Pitfalls (each one bit during testing)
 
 - Paint inheritance (fact 4) and baseline text (fact 5).
+- **Draw mode is sticky.** `view.drawMode` with no params cycles normal → behind → inside, and new art then goes behind
+  (or inside) the selection: shapes vanish under earlier ones. If new objects land in the wrong place, `view.drawMode {mode: "normal"}`.
 - `ui.menu.invoke` of a dialog item without params may just run the command with defaults. To show a
   dialog use `tool.options {tool}` (Move/Rotate/Scale…), `ui.paramDialog {command, params}`, or `ui.*Dialog`
   commands. Then `ui.dialog.set` / `.confirm` / `.cancel`.
