@@ -11,7 +11,7 @@ drives them all; each app's details live in `apps/<app>/`. **Read this file, the
 | App | Like | Read | Files |
 |---|---|---|---|
 | VectorCraft | Illustrator | `apps/vectorcraft/APP.md` | `.vectorcraft`, SVG, PDF, `.ai`, EPS, DXF |
-| SolidCraft | Fusion | `apps/solidcraft/APP.md` | `.sc`, STEP, IGES, STL, 3MF, OBJ, URDF, DXF |
+| SolidCraft | Fusion | `apps/solidcraft/APP.md` | `.sc`, STEP, IGES, STL, 3MF, OBJ, URDF, SDF, DXF; drawings to SVG, PNG |
 | PhotoCraft | Photoshop | `apps/photocraft/APP.md` | `.pcraft`, PSD, PNG, JPEG, TIFF, WebP, EXR |
 | DesignCraft | InDesign | `apps/designcraft/APP.md` | `.designcraft`, IDML, INDD (read), PDF, EPUB |
 | WordCraft | Word | `apps/wordcraft/APP.md` | `.docx`, `.doc` (read), ODT, RTF, HTML, Markdown, LaTeX, PDF |

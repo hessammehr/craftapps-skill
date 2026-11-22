@@ -6,7 +6,7 @@ on what you've selected, or builds whole results independently while you watch. 
 | App | Like | Examples |
 |---|---|---|
 | [VectorCraft](https://github.com/storytold/vectorcraft) | Illustrator | figures, multi-artboard documents, revisions, LaTeX math, TikZ-style arrows |
-| [SolidCraft](https://github.com/tangency-labs/solidcraft) | Fusion | parametric parts, assemblies and joints, STEP import and export |
+| [SolidCraft](https://github.com/tangency-labs/solidcraft) | Fusion | parametric parts, assemblies and joints, 2D drawings, STEP import and export |
 | [PhotoCraft](https://github.com/storytold/photocraft) | Photoshop | non-destructive layers, masks, annotation, batch processing |
 | [DesignCraft](https://github.com/storytold/designcraft) | InDesign | multi-page layouts, styles, tables, PDF export |
 | [WordCraft](https://github.com/storytold/wordcraft) | Word | reports and letters, styles, captions, footnotes, tracked changes, DOCX and PDF |
