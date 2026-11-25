@@ -560,9 +560,14 @@ def launch(c: Craft, isolated=False, port=None, file=None, roots=None) -> dict:
         raise CraftError(f"no known path for {m['name']} on {PLATFORM}")
     if m.get("auth", {}).get("kind") == "control_file":
         return _launch_control_file(c, binary, isolated, file)
-    port = port or m["port"]["default"]
-    if isolated and port == m["port"]["default"]:
-        port += 100
+    if port and _listening(port):
+        raise CraftError(f"port {port} is already in use: pick another, or leave --port out")
+    if not port:
+        port = m["port"]["default"]
+        if isolated:  # the first free port from default + 100, so parallel isolated instances don't answer for each other
+            port = next((q for q in range(port + 100, port + 200) if not _listening(q)), None)
+            if port is None:
+                raise CraftError("no free port in the 100 above the default + 100")
     args = [binary, *m.get("launch_args", []), "--control", str(port)]
     env = dict(os.environ)
     info: dict = {"port": port}
@@ -606,6 +611,8 @@ def launch(c: Craft, isolated=False, port=None, file=None, roots=None) -> dict:
     for _ in range(120):
         if _listening(port):
             for _ in range(30):
+                if p.poll() is not None:  # the port answered, but not from this process
+                    raise CraftError(f"{m['name']} exited at start (code {p.returncode}) while port {port} answered; see {log.name}")
                 try:
                     c.call("ui.inspect")
                     return info
@@ -645,6 +652,8 @@ def _launch_control_file(c: Craft, binary: str, isolated: bool, file=None) -> di
             (CACHE / f"{m['id']}-{port}.control").write_text(str(cf))
             c.port, info["port"] = port, port
             for _ in range(30):
+                if p.poll() is not None:  # the port answered, but not from this process
+                    raise CraftError(f"{m['name']} exited at start (code {p.returncode}) while port {port} answered; see {log.name}")
                 try:
                     c.call("ui.inspect")
                     return info

@@ -59,8 +59,8 @@ class Session:
         text = [c["text"] for c in res.get("content", []) if c.get("type") == "text"]
         if res.get("isError"):
             return {"error": " ".join(text)}
-        try:
-            return json.loads(text[-1])
+        try:  # the reply is the first block; a note on the live selection may follow it
+            return json.loads(text[0])
         except (ValueError, IndexError):
             return {"text": text}
 
