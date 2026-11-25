@@ -16,7 +16,7 @@ the footage where it lies. Use After Effects' vocabulary with the person. Read `
 - **Grouping:** `engine.batch {steps: [{command, params}], label}` (what `c.batch` sends) is atomic, rolls everything back on a failure, and
   is one undo step under its label. Inside it **`$1` is the first step's result** (1-based; `c.seq` counts from `$0`). Each other command is
   its own undo step; `project.summary` → `undo` lists them, `edit.history.list` gives the tree.
-- **Surface:** `craft.py effectcraft families`. Sweep of 0.24.1: 763 commands, 542 run or refuse with a stated reason on a scratch comp, 221 skipped for outside effects (VR environments for memory, below), none hung.
+- **Surface:** `craft.py effectcraft families`. Sweep of 0.25.1: 766 commands, 543 run or refuse with a stated reason on a scratch comp, 223 skipped for outside effects (VR environments for memory, below), none hung.
 - **Isolation:** `EFFECTCRAFT_CONFIG_DIR` holds preferences, workspaces, shortcuts and logs, so `launch --isolated` touches nothing of the
   person's (checked: no folder appeared in `~/Library/Application Support`).
 
@@ -133,12 +133,12 @@ open layers. `ui.viewer.hit` and `ui.timeline.locate {layer, time?}` map the oth
 | `layer` (124) | new solids, text, shapes, nulls, cameras, lights, adjustment and 3D model layers; precompose, switches, timing, parenting, styles, transform |
 | `comp` (33), `project` (13), `footage` (12), `file` (66) | comps and their settings, frames out (PNG, PSD, EXR); project items, folders, usage; footage interpretation, missing footage; new, open, save, import (footage, Lottie, `.aep`, timelines), export (Lottie, `.aep`, timelines) |
 | `prop` (18), `keys` (37), `anim` (9), `expr` (2) | property values and keyframes, easing, velocity, roving, Graph Editor transforms; animation presets; expressions |
-| `effect` (25), `mask` (18), `shape` (8), `path` (6), `paths` (3), `text` (14) | apply and copy effects, pick colours and Cryptomatte IDs; masks and their vertices; shape contents; text editing, animators and selectors |
+| `effect` (25), `mask` (18), `shape` (8), `path` (7), `paths` (3), `text` (14) | apply and copy effects, pick colours and Cryptomatte IDs; masks and their vertices; shape contents; text editing, animators and selectors |
 | `track` (22), `roto` (14), `puppet` (10), `warp` (3), `camera` (20), `light` (3), `face` (5), `objectMatte` (5), `contentFill` (2) | point, planar and mask tracking, 3D Camera Tracker, Roto Brush, puppet pins, Warp Stabilizer, cameras and lights, face tracking, Object Matte, Content-Aware Fill |
 | `renderQueue` (20), `render` (4) | queue items, render settings, output modules and templates, render; one frame through `render.frame` (a control method) |
 | `markers` (5), `time` (17), `edit` (27) | comp and layer markers; the current time and work area; undo, history, copy and paste |
 | `view` (78), `window` (9), `playback` (6) | viewer zoom, resolution, guides, channels, snapshots, colour management; panels and workspaces; previews |
-| `essential` (22), `templates` (5), `scriptui` (7), `script` (4) | Essential Graphics and Motion Graphics templates; After Effects scripts and ScriptUI panels |
+| `essential` (22), `templates` (5), `scriptui` (9), `script` (4) | Essential Graphics and Motion Graphics templates; After Effects scripts and ScriptUI panels |
 
 `editor.state`, `app.capabilities`, `jobs.list`, `command.describe {command}` (params and JSON Schema) and `journal.export` (the session as a
 replay script) help while scripting. Control methods beyond commands: grep `craft.py effectcraft docs` for `| \`ui.`.
@@ -146,19 +146,19 @@ replay script) help while scripting. Control methods beyond commands: grep `craf
 ## Headless
 
 `effectcraft-cli` ships separately on macOS (`effectcraft-cli-<ver>-macos-universal.zip` in the GitHub release), installed at
-`~/.local/bin/effectcraft-cli` by `update_craft_cli.py effectcraft`. Its catalogue is the app's (763 commands in 0.24.1).
+`~/.local/bin/effectcraft-cli` by `update_craft_cli.py effectcraft`. Its catalogue is the app's (766 commands in 0.25.1).
 
 ```bash
 effectcraft-cli exec comp.new --params '{"name":"Main","width":1280,"height":720}' --empty --save-as main.ecproj
-effectcraft-cli set Main '#1' transform/position '[100,360]' --time 0 main.ecproj --save    # '#1' = the first layer
 effectcraft-cli run --commands steps.json --empty --save-as main.ecproj   # [{"command", "params"}…] or JSON Lines; stops at a failure
+effectcraft-cli set Main '#1' transform/position '[100,360]' --time 0 main.ecproj --save    # '#1' = the top layer (an empty comp has none)
 effectcraft-cli render-frame main.ecproj --time 1 --max-side 640 --out f.png --json
 effectcraft-cli render main.ecproj --comp Main --out main.mp4             # the Render Queue, headless
 effectcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, in-process: no window
 effectcraft-cli script build.jsx --save-as main.ecproj                    # After Effects scripts (untested; refused under roots)
 ```
 
-All but `script` tested on 0.24.1: frames and a 48-frame H.264 render checked, `set` moved the layer as expected. MCP tools include
+All but `script` tested on 0.25.1: frames and a 48-frame H.264 render checked, `set` moved the layer as expected. MCP tools include
 `execute_command {command, params}`, `batch`, `render_frame {time, path, max_side}`, `save_project`, `get_comp`, `set_property`,
 `add_keyframe`; with roots, a save outside them is refused. Each run opens the **demo project** unless given a project or `--empty`
 (`mcp` starts empty). Headless renders use little memory, but keep the VR caveat under Pitfalls in mind there too. `--bridge PORT` (and `mcp --bridge`) drive a running app instead:
@@ -187,10 +187,13 @@ indicator and change the value to add keyframes; F9 is Easy Ease. Effects come f
 - **Never play** (`playback.*`, `ui.playback`, `playback.scrubAudio`) in an automated run, and don't run `roto.model.select`,
   `face.model.select` or `contentFill.*` casually: they may download models or write generated footage next to the project.
 - **Quitting:** the control method `app.quit` shows Save / Don't Save / Cancel (`dialog.unsaved.*`) for a modified project unless
-  `{"force": true}`; `ui.click {id: "dialog.unsaved.dontSave"}` then quits (tested).
+  `{"force": true}`; `ui.click {id: "dialog.unsaved.dontSave"}` then quits (tested). In a fresh instance whose window had never been
+  used, `dialog` named `UnsavedChanges` with no element ids: `dialog cancel`, then `app.quit {"force": true}` (tested on 0.25.1).
 - **Memory: `comp.vr.createEnvironment` can run away.** Called with no params after a long session of edits (a command sweep over a
   project with footage, a stuck dialog open), it took the app from 1.5 GB to 51 GB in about 10 s, and to ~65 GB the first time, which
-  ran a 16 GB Mac out of memory. Alone on a fresh comp it used 0.2–1.5 GB, so the trigger isn't pinned down. Don't build VR environments
+  ran a 16 GB Mac out of memory (0.24.1). Alone on a fresh comp it used 0.2–1.5 GB, so the trigger isn't pinned down; in 0.25.1, alone
+  in a fresh instance, it built the eight comps (six faces, cube map, 2048×1024 output) in 5 ms and the app stayed at 261 MB for 15 s.
+  It hasn't been retried mid-sweep. Don't build VR environments
   casually: pass `comp` and a small `size`, close dialogs first, and watch the app's memory (`top -l1 -stats pid,mem -pid PID`; `ps` RSS
   misses most of it). The app's own crash report sampled only 3.6 GB of the 65.
 - **Dialogs come in three kinds.** Named dialogs have `dialog.<kind>.ok/.cancel`; a command opened without its params shows a form
