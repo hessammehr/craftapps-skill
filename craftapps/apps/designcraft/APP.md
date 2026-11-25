@@ -5,7 +5,7 @@ writes `.designcraft`, IDML, PDF (including PDF/X) and EPUB. Use InDesign's voca
 
 - **Port:** only with `--control`, so `craft.py designcraft launch`; no token. If it's running without a port, it has to be saved, quit and relaunched: ask.
 - **Grouping:** steps one by one, one undo entry each. `script.run {text}` takes a JSON array of `{command, params}` (or `command.id {json}` lines) with `$N.path` references, and refuses the whole script before running if a command or parameter is wrong.
-- **Surface:** `craft.py designcraft families`. Sweep of 0.20.1: 745 commands, 505 run or refuse with a stated reason on a scratch page, 240 skipped for outside effects, none hung.
+- **Surface:** `craft.py designcraft families`. Sweep of 0.21.1: 764 commands, 512 run or refuse with a stated reason on a scratch page, 252 skipped for outside effects, none hung.
 - **Upstream agent guide:** `craft.py designcraft docs` fetches `agents.md`, worth reading for data merge, books and alternates.
 
 ## How a document works
@@ -41,6 +41,7 @@ c.save("/abs/layout.designcraft"); c.export("/abs/layout.pdf"); c.render("/abs/p
 ```
 
 **Math:** `uv run <skill>/scripts/latex_math.py '\frac{a}{b}' --app designcraft --font sans --size 14 --x 40 --y 220` places LaTeX as a vector graphic on a baseline.
+**Several images at once:** `place.load {files: [{path}, …]}` queues them in the place cursor, then `place.grid {spread, rect, columns, rows, gutter}` lays them out in row order inside `rect` (tested headless), or `place.contactSheet {columns, rows}` puts them all on new pages. A graphic placed from a path stays linked (`embed: true` keeps its bytes in the document).
 **From VectorCraft:** export PDF or SVG and `file.place` them (tested), or `ui.paste {text: svg}` for editable paths (needs a visible window).
 
 ## Driving the GUI
@@ -65,7 +66,7 @@ Pointer and key input is queued across frames. After a drag, wait for the docume
 | `frame`, `path` (15), `select` (8) | frames, Bézier paths, selection in stacks and groups |
 | `type` (43), `text` (17), `story` (9), `style` (28) | character and paragraph attributes, caret and selection, threading, whole-story text, styles, CJK features |
 | `table` (41) | insert, convert, rows, columns, merge, cell text and graphics, sort |
-| `layout` (28), `guide` (10), `layer` (9) | pages, parents, margins and columns, alternates, liquid layout; guides; layers |
+| `layout` (28), `guide` (10), `layer` (10) | pages, parents, margins and columns, alternates, liquid layout; guides; layers |
 | `swatch` (13), `color` (11), `ink` | swatches, colour settings, separations |
 | `book` (10), `data` (10), `xml` (10), `note` (9), `library` (8), `links` (7) | books, data merge, tagged content, notes, libraries, placed links |
 | `file` (37) | new, open, save, place, export (`exportPdf`, `exportIdml`, `exportEpub`), recovery |
@@ -77,17 +78,17 @@ Control methods: grep `craft.py designcraft docs` for `| \`ui.`.
 
 ```bash
 designcraft-cli run --cmd 'file.new={"preset":"A4"}' --cmd 'frame.create={"rect":[40,40,300,200],"content":"text"}' --export out.pdf   # tested
-designcraft-cli script job.json --in in.designcraft --save out.designcraft --export out.pdf
+designcraft-cli script job.json --in in.designcraft --save out.designcraft --export out.pdf   # tested; job.json as for script.run, "$0.story" references work
 designcraft-cli commands FILTER; designcraft-cli describe COMMAND; designcraft-cli validate-pdf out.pdf --standard x4
 designcraft-cli app --port P COMMAND JSON      # send one command to a running app
-designcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, own engine; tested on 0.20.1
+designcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, own engine; tested on 0.21.1
 ```
 
 MCP tools include `new_document`, `open_document`, `execute {command, params}`, `batch`, `set_story_text {story, text}`, `export_png`,
 `render_page`, `save_document`. Paths outside the roots are refused. **`mcp --connect PORT` drives a running app and isn't confined by the
 roots**: don't use it on the person's app without asking.
 
-In `/Applications/DesignCraft.app/Contents/MacOS/` on macOS. Its catalogue (555 commands in 0.20.1) leaves out the GUI-only ones: dialogs and panels (`app.*Dialog`, `app.*Panel`), `view.*`, `window.*`, `help.*`, `fit.*` and `color.apply*`.
+In `/Applications/DesignCraft.app/Contents/MacOS/` on macOS. Its catalogue (568 commands in 0.21.1) leaves out the GUI-only ones: dialogs and panels (`app.*Dialog`, `app.*Panel`), `view.*`, `window.*`, `help.*`, `fit.*` and `color.apply*`.
 
 ## Teaching fundamentals
 
