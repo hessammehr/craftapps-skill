@@ -114,6 +114,12 @@ c.run("drawing.close")                                                 # back to
 - In the window a drawing opens in a Sheet tab, and `drawing.close` leaves that tab in front: model dialogs (`ui.start`) then refuse with
   "Return to Design to use this command". `tab.view.list` gives the Model tab's id; `tab.view.activate {id}` shows it.
 - `c.render` still gives the 3D model while a drawing is open: use `drawing.export` to see the sheet.
+- `from_model` skips every feature of a placed component (`in_component`). `.detail` and `.section` can land on top of another view: give
+  `place {at}` and look at the export. A section's parent shows no cutting line yet.
+- `drawing.center_line.add {view, a, b}` takes corners the way `drawing.dimension.add` does (`{"centre": [x, y, z]}` for a hole's centre, or a
+  vertex), not any point ("no corner at …"); `drawing.center_mark.add` takes a circle or arc `edge`.
+- `drawing.template.save` refuses a drawing with any note or sketch on a view, and a template holding a sheet note makes `drawing.create`
+  from it refuse: save templates from a drawing with only its sheets and title block. Text typed over title-block fields isn't kept (0.49.1).
 
 ## Headless
 
@@ -188,4 +194,7 @@ These change from release to release: test before working around them, and drop 
 - **`file.export_stl {quality}`** sets the chord relative to each body's size (`standard` is coarse on large parts: 0.17 mm on an 848 mm body);
   use `fine` or `finest` for measuring, and `bodies` to export only some.
 - **`edit.checkpoint`** takes no name; keep the id it returns. Only the last 16 are kept.
+- **3D sketch commands** (`sketch.line3d`, 3D dimensions) need `sketch.options {sketch_3d: true}` on the sketch first.
+- **Projecting from one copy of a repeated part:** `sketch.project {refs: [{edge: [x, y, z], path: [occurrence ids], body: "Body1"}]}`;
+  `path` without `body` is refused ("no body `` at that placement"). After moving parts, `sketch.update_references {capture: true}`.
 - **Units:** a bare number is in the design's units (mm by default), and in millimetres for world points. Say `"2 in"` when you mean it.
