@@ -41,7 +41,7 @@ c.save("/abs/layout.designcraft"); c.export("/abs/layout.pdf"); c.render("/abs/p
 ```
 
 **Math:** `uv run <skill>/scripts/latex_math.py '\frac{a}{b}' --app designcraft --font sans --size 14 --x 40 --y 220` places LaTeX as a vector graphic on a baseline.
-**Several images at once:** `place.load {files: [{path}, …]}` queues them in the place cursor, then `place.grid {spread, rect, columns, rows, gutter}` lays them out in row order inside `rect` (tested headless), or `place.contactSheet {columns, rows}` puts them all on new pages. A graphic placed from a path stays linked (`embed: true` keeps its bytes in the document).
+**Several images at once:** `place.load {files: [{path}, …]}` queues them in the place cursor, then `place.grid` lays them out inside a rect or `place.contactSheet` puts them all on new pages (both tested, also headless). A graphic placed from a path stays linked (`embed: true` keeps its bytes in the document).
 **From VectorCraft:** export PDF or SVG and `file.place` them (tested), or `ui.paste {text: svg}` for editable paths (needs a visible window).
 
 ## Driving the GUI
@@ -51,7 +51,7 @@ craft.py designcraft call ui.tool.select '{"tool": "rectangleFrame"}'           
 craft.py designcraft call ui.pointer '{"events": [{"kind": "down", "x": 100, "y": 100}, {"kind": "drag", "x": 300, "y": 240}, {"kind": "up", "x": 300, "y": 240}]}'
 craft.py designcraft call ui.menu.invoke '{"command": "object.textFrameOptions"}' # no params: opens the dialog if the item has one
 craft.py designcraft call ui.dialog.open '{"id": "paragraphStyleOptions", "fields": {"name": "Body", "section": "Basic Character Formats"}}'
-craft.py designcraft dialog set '{"field": "value"}'; craft.py designcraft dialog ok
+craft.py designcraft dialog set '{"columns": 3, "gutter": "5 mm"}'; craft.py designcraft dialog ok   # dialog lengths are strings with units
 craft.py designcraft call ui.set '{"zoom": 1, "page": 0, "fit": "page"}'          # also rulers, guides, frameEdges, baselineGrid
 ```
 
@@ -103,4 +103,10 @@ Pages panel for pages and parents, Layers and Properties on the right; as in InD
 - **`table.insert` works at the text caret,** so it needs a text frame with the caret placed.
 - **`ui.render` pages are 0-based; `file.exportPdf` page ranges are 1-based.**
 - **`app.quit` over the channel doesn't ask about unsaved changes,** unlike the menu's. Use it only for instances you started, after saving.
+- **Swatch names are bracketed:** `[Black]`, `[Paper]`, `[None]`; plain `Black` is refused (table strokes and diagonals, object styles).
+- **Alpha-channel wrap needs the mode:** `object.textWrap {mode: "contour", contour: "alphaChannel"}`. With `contour` alone the wrap stays off, whatever the doc says.
+- **`file.saveACopy {embedLinks: true}` doesn't refuse a missing or changed link** as documented: it embeds the document's cached copy, old bytes included, with no warning. Check `links.list` for `missing`/`modified` first.
+- **`columnsKind: "flexibleWidth"` is only stored** (for IDML): the frame keeps its column count however wide it gets.
+- **Headless `file.recovery.save {background: true}` writes nothing:** the CLI exits first. Leave `background` out there.
+- **`edit.pasteImage` of bytes the document already holds** reuses that image and its Links name; `name` is ignored.
 - **Placed files stay linked:** keep them where they are, or `links.embed`. `latex_math.py` keeps its PDFs in the temporary folder, so embed them for a document you're keeping.
