@@ -48,7 +48,8 @@ c.render("part.png"); c.save("part.sc"); c.export("part.step")             # als
 Assemblies: `component.create {name}` (it becomes active: new sketches and features go in it; `component.activate` to switch), `file.insert_step {path}` (STEP, IGES,
 FCStd, 3dm: a new component), `file.insert_mesh` (STL, OBJ, 3MF), `component.insert_design` (a linked `.sc`: all its solid bodies, placed as in that design;
 `occurrence.copy` places another, starting where its source is, and `occurrence.move {matrix, space}` moves by a rigid matrix), then `joint.create {type, a, b}` with origins such as `{"occurrence": "Lid:1", "circle": [x, y, z]}`. `joint.list` reports
-conflicts and degrees of freedom; `joint.solve`, `joint.drive`, `motion.study` move and study them.
+conflicts and degrees of freedom; `joint.solve`, `joint.drive`, `motion.study` move and study them. Robot exports: `body.collision`, `component.physical_override`, `joint.dynamics` and `joint.origin_frame` land in the URDF
+(tested). `motion.simulate` refuses any joint with limits and uses material densities, not `physical_override` (0.49.1).
 
 ## Driving the GUI
 
@@ -205,4 +206,16 @@ These change from release to release: test before working around them, and drop 
   `linked_bodies` reads only links in the design's own folder (documented default: all), so a linked STEP elsewhere comes in empty, with a
   warning. Pass `linked_bodies: "all"`.
 - **`bodies` in exports:** unknown names are dropped without a warning, and a full export leaves hidden bodies out.
+- **`sheet.unfold {fixed}`** takes only a point on the base panel; one on a flange wall or a fold is refused "lies on no flat panel" (0.49.1).
+- **`component.paste_from_design`** never sees a copy made in the window ("nothing was copied in another design"): use
+  `component.insert_design` (a saved `.sc`, or `document` as a JSON *string*).
+- **`frame.trim`** works only on a frame with corner `none`; `fit_ends` does nothing unless `corner` is set.
+- **`solid.cell_grid {mode: raised}`** cells over no body join an existing body as extra shells (even `targets: []`): make them in a new
+  empty component to get a body of their own.
+- **`sheet.export_dxf {profile}`** isn't documented: `{"format": "solidcraft-dxf-profile", "roles": {"outline": {"layer": "CUT", "color": 1,
+  "linetype": "CONTINUOUS"}, "bend_up": {"on": false}}}`; roles outline, cut, cut_text, etch, bend_up, bend_down, bend_notes, pockets,
+  perforation, roll, form_up, form_down (tested).
+- **`plugin.install` unpacks into the real SolidCraft plugins folder even in an isolated instance:** ask first, or use `dry_run`.
+- **`canvas.insert` / `canvas.decal`** take only `path` (`data` is refused); `solidcraft-cli snapshot` draws neither.
+- **`mesh.reduce`** stops well short of small targets on prismatic meshes and says so in `warning`.
 - **Units:** a bare number is in the design's units (mm by default), and in millimetres for world points. Say `"2 in"` when you mean it.
