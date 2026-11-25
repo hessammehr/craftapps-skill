@@ -140,6 +140,11 @@ open layers. `ui.viewer.hit` and `ui.timeline.locate {layer, time?}` map the oth
 | `view` (78), `window` (9), `playback` (6) | viewer zoom, resolution, guides, channels, snapshots, colour management; panels and workspaces; previews |
 | `essential` (22), `templates` (5), `scriptui` (9), `script` (4) | Essential Graphics and Motion Graphics templates; After Effects scripts and ScriptUI panels |
 
+**Scripts that ask for files** (tested 0.25.1): when a script calls `File.openDialog` / `saveDialog` / `Folder.selectDialog`, `script.run`
+(or the `scriptui.click` that triggered it) returns `waiting: true`; `scriptui.fileDialogs` lists the waiting dialogs and
+`scriptui.fileDialog {id, paths}` answers one (`null` = Cancel), its reply carrying the script's result. Scripts read only inside the saved
+project's folder and write nothing unless `prefs.set {key: "scripting.allowScriptsWriteFiles", value: true}`: ask before turning that on.
+
 `editor.state`, `app.capabilities`, `jobs.list`, `command.describe {command}` (params and JSON Schema) and `journal.export` (the session as a
 replay script) help while scripting. Control methods beyond commands: grep `craft.py effectcraft docs` for `| \`ui.`.
 
@@ -155,10 +160,10 @@ effectcraft-cli set Main '#1' transform/position '[100,360]' --time 0 main.ecpro
 effectcraft-cli render-frame main.ecproj --time 1 --max-side 640 --out f.png --json
 effectcraft-cli render main.ecproj --comp Main --out main.mp4             # the Render Queue, headless
 effectcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, in-process: no window
-effectcraft-cli script build.jsx --save-as main.ecproj                    # After Effects scripts (untested; refused under roots)
+effectcraft-cli script build.jsx --save-as main.ecproj                    # After Effects scripts; starts empty, prints writeLn output; refused under mcp roots
 ```
 
-All but `script` tested on 0.25.1: frames and a 48-frame H.264 render checked, `set` moved the layer as expected. MCP tools include
+All tested on 0.25.1: frames and a 48-frame H.264 render checked, `set` moved the layer as expected, `script` built a keyed comp in 0.5 s. MCP tools include
 `execute_command {command, params}`, `batch`, `render_frame {time, path, max_side}`, `save_project`, `get_comp`, `set_property`,
 `add_keyframe`; with roots, a save outside them is refused. Each run opens the **demo project** unless given a project or `--empty`
 (`mcp` starts empty). Headless renders use little memory, but keep the VR caveat under Pitfalls in mind there too. `--bridge PORT` (and `mcp --bridge`) drive a running app instead:
@@ -196,6 +201,14 @@ indicator and change the value to add keyframes; F9 is Easy Ease. Effects come f
   It hasn't been retried mid-sweep. Don't build VR environments
   casually: pass `comp` and a small `size`, close dialogs first, and watch the app's memory (`top -l1 -stats pid,mem -pid PID`; `ps` RSS
   misses most of it). The app's own crash report sampled only 3.6 GB of the 65.
+- **`prop.set` `factor` / `addend` on a vector need `dims`**: without them the other selected layers get the typed value outright. With both,
+  `factor` wins.
+- **`path.convertToBezier` by layer refuses a layer that already holds a converted path** ("nothing to convert", and a multi-layer call fails
+  whole) though Rectangle/Ellipse paths remain: pass `items: [uid]`. `path.toggleClosed` acts on the selected mask or path only.
+- **`project.newFolder` `parent` takes an id**: a name is ignored and the folder lands at the root.
+- **Animation presets:** selecting one property of a text animator saves the whole animator; selecting an effect's property saves just that
+  property, which `anim.applyPreset` skips on layers without the effect. Select the effect itself with `prop.select {layer, prop: <effect uid>}`
+  (`path: "effects/#1"` is refused as a group).
 - **Dialogs come in three kinds.** Named dialogs have `dialog.<kind>.ok/.cancel`; a command opened without its params shows a form
   ("Form": `form.field.<name>`, `form.ok`, `form.cancel`); some (View Options) have no button ids: `ui.key {key: "Escape"}` closes them.
   `craft.py effectcraft dialog cancel` tries all three. The refusal message names `ui.dialog.cancel`, which 0.24.1 doesn't have.
