@@ -20,8 +20,8 @@ specific to PdfCraft.
 - **File access:** any path (no roots; `--roots` is ignored).
 - **Grouping:** none. Each command is one undo step (`edit.undo`), and there's no undo depth to read, so `c.seq` stops at a failure
   **without undoing** the steps before it.
-- **Surface:** `craft.py pdfcraft families`. Sweep of 0.21.1: 224 commands; 104 ran, 31 opened their dialog, 20 refused with "… is disabled
-  right now" on a blank page; 69 skipped for outside effects or native file panels; none hung.
+- **Surface:** `craft.py pdfcraft families`. Sweep of 0.22.0: 224 commands (unchanged from 0.21.1); 104 ran, 31 opened their dialog, 20 refused
+  with "… is disabled right now" on a blank page; 69 skipped for outside effects or native file panels; none hung.
 
 ## How a PDF looks over the channel
 
@@ -114,7 +114,7 @@ craft.py pdfcraft dialog cancel                               # Escape
 
 `pdfcraft-cli` ships separately on macOS (`pdfcraft-cli-<ver>-macos-universal.zip` in the GitHub release), installed at
 `~/.local/bin/pdfcraft-cli` by `update_craft_cli.py pdfcraft`. It is the way to batch, convert and export files, since the app's channel can't
-reach its save panels. It has no `commands` catalogue: its surface is 208 automation **tools** (`doc_open`, `text_find`, `page_rotate`,
+reach its save panels. It has no `commands` catalogue: its surface is 216 automation **tools** (`doc_open`, `text_find`, `page_rotate`,
 `comment_add`…), named differently from the app's commands.
 
 ```bash
@@ -128,12 +128,14 @@ pdfcraft-cli check in.pdf; pdfcraft-cli audit in.pdf          # opens cleanly; f
 pdfcraft-cli tools                                            # every tool and its JSON Schema
 pdfcraft-cli run --script steps.json --report                 # [{"tool": "doc_open", "args": {"path": …}}, {"tool": "text_find", "args": {"doc": 1, "query": …}}, …]
 pdfcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, always its own engine
+pdfcraft-cli mcp --compact …                                  # a core set of 15 tools plus tool_search and tool_call
 ```
 
-All tested on 0.21.1 (checked with `info` and renders). A single `pdfcraft-cli run TOOL key=value` starts with nothing open, so a tool that
+All tested on 0.22.0 (checked with `info` and renders). A single `pdfcraft-cli run TOOL key=value` starts with nothing open, so a tool that
 takes `doc` fails ("no open document with id 1"): use `--script` with `doc_open` first, then `doc: 1`. Pages are 1-based. The MCP server has the
 same tools; paths outside the roots are refused for reading and writing ("automation path rejected"). `edit --delete` leaves the bookmarks list
-as it was.
+as it was. `doc_rename {doc, name}` renames the open document's file in its folder and keeps it open; it refuses while there are unsaved
+changes, so `doc_save` first (tested).
 `pdfcraft-cli ui --control FILE …` drives a running app through its control file: don't use it on the person's app without asking.
 
 ## Teaching fundamentals
@@ -164,4 +166,7 @@ Attachments, Signatures and Tags. ⌘K searches every tool and command. Teach fi
   not the PDF's pixels: check the saved file by reopening it.
 - **`create.clipboard` makes a PDF of whatever is on the system clipboard**: it's the person's clipboard.
 - `ui.open` of a path already open brings its tab forward instead of opening it again.
+- **Correct recognized text (`ocr.correct`) takes over the window, and `ui.state` doesn't show it:** the page rectangles stay those of the
+  last page view (or become null for a document opened meanwhile), so `render` crops the wrong part of the screen or finds no page.
+  Leave it with `ui.click {label: "Exit"}` (tested on 0.22.0).
 - A command that can't run here replies "… is disabled right now"; `ui.commands` gives each one's `enabled`.

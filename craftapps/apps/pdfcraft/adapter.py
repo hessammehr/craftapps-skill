@@ -80,7 +80,7 @@ def render(c, path, scale=None, page=None):
             break
         time.sleep(0.25)
     v = (_ui(c).get("active") or {}).get("viewport")
-    if v:  # park the pointer off the page: a hover shows tooltips (a comment's author) in the picture
+    if v and None not in v:  # park the pointer off the page: a hover shows tooltips (a comment's author) in the picture
         c.call("ui.move", {"x": max(v[0] - 4, 1), "y": v[3] - 4})  # beside the viewport: inside it a measuring readout shows
     time.sleep(0.4)
     u = _ui(c)
@@ -88,8 +88,8 @@ def render(c, path, scale=None, page=None):
     want = page or a.get("page")
     vis = a.get("pages_on_screen") or []
     hit = next((p for p in vis if p["page"] == want), vis[0] if vis else None)
-    if not hit:
-        raise RuntimeError("no page on screen: open a document first")
+    if not hit:  # a full-window view (Correct recognized text) replaces the page view: viewport [null…]
+        raise RuntimeError("no page on screen: open a document first, or leave the full-window view it is in (Exit)")
     vx0, vy0, vx1, vy1 = a.get("viewport") or (0, 0, u["window"]["width"], u["window"]["height"])
     x0, y0, x1, y1 = hit["rect"]
     region = [max(x0, vx0), max(y0, vy0), min(x1, vx1), min(y1, vy1)]
