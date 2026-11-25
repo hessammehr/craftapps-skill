@@ -67,6 +67,10 @@ craft.py solidcraft call ui.selection                                     # sele
 Also: `ui.pick {pixels|rays}` (what's under a point), `select.set {items}` (select without clicking), `ui.view`, `ui.camera`, `ui.menu`, `ui.messages` (status history),
 `view.save` / `view.apply` (named views), `document.revision` (cheap change check), `control.subscribe` (pushed events).
 A click picks what's visible at that point, occluders included: hide what's in the way (`browser.visibility`) or use `select.set`.
+Several designs can be open in tabs: commands act on the one `document.activate {document_id}` chose, so check `document.list` before
+working in the person's app. `view.pick {pixels}` takes physical pixels, twice the points `ui.at` and `ui.click` use on a Retina display.
+Views side by side: `tab.view.pop_out` needs a second view in the main window first (`tab.view.open {kind: "model"}`), and the
+`tab.window.*` commands need `window` (from `tab.window.list`) until a pop-out has been focused (tested 0.49.1).
 
 ## Command families
 
@@ -85,7 +89,7 @@ A click picks what's visible at that point, occluders included: hide what's in t
 | `material` (8), `appearance` (10), `canvas` (8) | physical materials, looks, decals, canvases |
 | `render` (65) | environment, lights, cameras, shots, the path-traced render workspace |
 | `drawing` (132) | 2D drawings of the design: sheets, views, dimensions, notes, centre marks and lines, balloons, parts lists, revisions (see "Drawings") |
-| `file` (28), `doc` (5), `library` (3), `pointcloud` (6), `mesh` (2) | save, export (`file.export_sdf`: a Gazebo model folder), insert (Gerber too); recovery; point clouds; mesh conversion and reduction |
+| `file` (28), `doc` (5), `document` (8), `library` (3), `pointcloud` (6), `mesh` (2) | save, export (`file.export_sdf`: a Gazebo model folder; OpenUSD, Rhino), insert (Gerber too); recovery; open designs in tabs; point clouds; mesh conversion and reduction |
 | `view` (54), `select` (8), `edit` (5), `settings` (7) | view tools, selection, undo, checkpoints, setting profiles |
 | `panel` (25), `layout` (6), `tab` (30), `note` (4) | the window's panels and layouts, tabs (views of a design side by side, in windows of their own), notes |
 
@@ -197,4 +201,8 @@ These change from release to release: test before working around them, and drop 
 - **3D sketch commands** (`sketch.line3d`, 3D dimensions) need `sketch.options {sketch_3d: true}` on the sketch first.
 - **Projecting from one copy of a repeated part:** `sketch.project {refs: [{edge: [x, y, z], path: [occurrence ids], body: "Body1"}]}`;
   `path` without `body` is refused ("no body `` at that placement"). After moving parts, `sketch.update_references {capture: true}`.
+- **Linked bodies (0.49.1):** a design saved with `linked_bodies: false` keeps saving that way, and the live app's `doc.open` without
+  `linked_bodies` reads only links in the design's own folder (documented default: all), so a linked STEP elsewhere comes in empty, with a
+  warning. Pass `linked_bodies: "all"`.
+- **`bodies` in exports:** unknown names are dropped without a warning, and a full export leaves hidden bodies out.
 - **Units:** a bare number is in the design's units (mm by default), and in millimetres for world points. Say `"2 in"` when you mean it.
