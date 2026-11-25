@@ -92,7 +92,9 @@ craft.py pdfcraft dialog cancel                               # Escape
 - **Dialogs are in-app windows** (`state` → `dialog` names them) and take clicks, `ui.focus` + `ui.type`, and Enter / Escape (tested on
   Properties and Rotate Pages). A label that appears twice can't be clicked by label: use its `id`.
 - **Prompts are drawn a frame later:** the save prompt after `ui.quit` exists only on the next frame, so a click sent at once misses it.
-  `c.quit(discard=True)` waits for it and answers Don't save, once for each unsaved document.
+  `c.quit(discard=True)` waits for it and answers Don't save, once for each unsaved document. If it returns "still open after answering
+  the prompts" and `dialog show` lists no controls, the window drew no frames: `craft.py pdfcraft front`, then a `ui.screenshot` (retried if it
+  missed its deadline; it waits for a drawn frame), then quit again (tested on 0.22.0).
 - **Tools:** `comment.*`, `measure.*`, `redact.mark` and `sign.fill.*` choose a tool (`status` → `tool`). The pointer then does the work, so
   use `drag_on_page` / `click_on_page`. `view.select_tool` puts the arrow back.
 - `craft.py pdfcraft how WORDS` gives the menu and shortcut where there is one; many commands are only in the Tools panel or the ⌘K palette.
@@ -133,9 +135,15 @@ pdfcraft-cli mcp --compact …                                  # a core set of 
 
 All tested on 0.22.0 (checked with `info` and renders). A single `pdfcraft-cli run TOOL key=value` starts with nothing open, so a tool that
 takes `doc` fails ("no open document with id 1"): use `--script` with `doc_open` first, then `doc: 1`. Pages are 1-based. The MCP server has the
-same tools; paths outside the roots are refused for reading and writing ("automation path rejected"). `edit --delete` leaves the bookmarks list
-as it was. `doc_rename {doc, name}` renames the open document's file in its folder and keeps it open; it refuses while there are unsaved
-changes, so `doc_save` first (tested).
+same tools; paths outside the roots are refused for reading and writing ("automation path rejected"). **`mcp` with no root flag reads and
+writes anywhere**; `--root DIR` alone confines both (tested). `edit --delete` leaves the bookmarks list as it was.
+- **Form JavaScript runs headless** (tested on a hand-built form): `js_page` (page open/close actions), `js_advance` (timers on a script
+  clock: nothing fires until you advance it), `link_run_javascript` (a link click), page templates. `answers` for an `app.alert` are its button number (`"1"` for OK) or null, not
+  its label: `"ok"` fails the script ("invalid alert response") and nothing it set is kept. `this.pageNum` is 0-based. A page's close
+  action runs only once an earlier `js_page` has put the reader on it. A template spawned with `rename: false` shows the shared value, but
+  `form_fields` lists that field once, at its hidden template (`page: null`).
+- **`doc_print` colour management** (`color_management: "app"`) writes the converted pages as plain DeviceRGB images. Several display
+  profiles share the name "Display": pass the path (tested).
 `pdfcraft-cli ui --control FILE …` drives a running app through its control file: don't use it on the person's app without asking.
 
 ## Teaching fundamentals
