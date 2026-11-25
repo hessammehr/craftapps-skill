@@ -327,7 +327,7 @@ class Craft:
         s = self.state()
         if s.get("dialog"):
             raise CraftError(f"{self.m['name']} has a dialog open ({s['dialog']}): the person may be using it. "
-                             "Check with them, or close it with ui.dialog.cancel; --force skips this check.")
+                             f"Check with them, or close it with `craft.py {self.m['id']} dialog cancel`; --force skips this check.")
         if s.get("busy"):
             raise CraftError(f"{self.m['name']} is busy ({s['busy']}): wait for it, or use --force.")
 

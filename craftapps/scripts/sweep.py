@@ -41,6 +41,8 @@ APP_SKIP = {
     # nor play previews (sound), download or remove tracking models, start effect helpers, write renders or Content-Aware Fill footage,
     # run ScriptUI panels, or open the Home screen's templates and tutorials; nor build VR environments: in 0.24.1, after a sweep's worth
     # of edits, comp.vr.createEnvironment {} took the app from 1.5 GB to 51 GB in about 10 s (scopes.analyze is skipped too, to be safe)
+    # nor move, pop out or restyle windows (SolidCraft 0.49.1 tab.window.*, tab.view.pop_out)
+    "solidcraft": re.compile(r"^tab\.window\.|^tab\.view\.pop_out$"),
     "effectcraft": re.compile(r"^comp\.vr\.(createEnvironment|extractCubemap)$|^scopes\.analyze$|^playback\.|^(roto|face)\.model\.(select|remove)$|^effect\.helpers\.scan$|^renderQueue\.(add|render|setOutput|setOverflowFolders)$"
                               r"|^contentFill\.|^scriptui\.|^templates\.|^learn\.|^storage\.|^cache\.|^journal\.|^mediaBrowser\.|PresetsFolderPath$"),
 }
