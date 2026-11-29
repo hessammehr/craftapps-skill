@@ -212,3 +212,17 @@ indicator and change the value to add keyframes; F9 is Easy Ease. Effects come f
 - **Dialogs come in three kinds.** Named dialogs have `dialog.<kind>.ok/.cancel`; a command opened without its params shows a form
   ("Form": `form.field.<name>`, `form.ok`, `form.cancel`); some (View Options) have no button ids: `ui.key {key: "Escape"}` closes them.
   `craft.py effectcraft dialog cancel` tries all three. The refusal message names `ui.dialog.cancel`, which 0.24.1 doesn't have.
+- **Keyframe times are layer seconds** (`prop.addKey`, `keys.select`; `prop.get` reads comp seconds): on a layer that starts late a comp time
+  keys the wrong moment, and `keys.select` silently takes the *nearest* key, even one 10 s off. Pass `timeBase: "comp"`.
+- **No `thisLayer.timeRemap` or `motionTracker()` in expressions.** `valueAtTime(thisLayer.timeRemap)` silently evaluates at 0 with
+  `expr.errors` empty (compare a render): use `thisLayer("Time Remap")`. For a track point,
+  `layer("Motion Trackers")("Tracker 1")("Track Point 1")("Attach Point")` follows the track.
+- **Renaming a layer breaks `thisComp.layer("name")` in expressions** (After Effects rewrites them). A Layer Control effect survives renames:
+  `prop.set` it to the layer's **id**; a name stores null without an error, and the expression quietly reads 0.
+- **`edit.pasteSvg` converts `pt` at 4/3 px** (CSS), where After Effects takes 1 pt = 1 px: a `width="300pt"` SVG comes in 400 px wide.
+  Drop the units or scale it to 75 %.
+- **Shape group paths are positional** (`contents/group`, `contents/group#2` in `layer.tree`), and `shape.newPath` / `newShape` add groups on
+  top (to the selected shape layer when `layer` is left out), so a stored path then names another group. Use names: `contents/Rectangle 1/…`.
+- **Renders longer than the client's 120 s timeout** (`c.export`, `renderQueue.render {wait: true}`) fail with "the render queue is rendering":
+  craft.py's retry meets its own render, which carries on. Use `{wait: false}` and poll `renderQueue.list` until `rendering` is false and the
+  item's `status` is "Done".
