@@ -51,10 +51,10 @@ The guides speak MCP (`batch`, `execute`, `measure`, `inspect_design`, `screensh
    (the window); `open`/`save`/`export` → `c.open`, `c.save`, `c.export`.
 3. **No window:** `solidcraft-cli` (Headless).
 
-## Building a part through craft.py (tested 0.58)
+## Whole-task recipe (tested)
 
 A design is a timeline: sketch → feature → body, recomputed when a parameter or feature changes, so the valuable output is a model that can still
-change. The modeling guide's stages, through `c.batch`:
+change. Building a part through `craft.py` in the modeling guide's stages, with `c.batch` (0.58):
 
 ```python
 c = Craft("solidcraft")
