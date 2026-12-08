@@ -7,7 +7,9 @@ with a time limit on each call (the kernel can spin on one command, and there is
     s.tool("inspect_design")                       # MCP tools: execute batch measure inspect_design undo save open export new_design
     s.close()
 
+From 0.56 tools/list shows only the core tools; execute, open, save, export, new_design and undo still answer by name.
 A call over the limit kills the session and raises Hang: start a new Session and rebuild (or reopen a saved design).
+A session keeps the memory of every design it has opened: in long batches, start a new one every few dozen designs.
 Standard library only."""
 import json
 import queue

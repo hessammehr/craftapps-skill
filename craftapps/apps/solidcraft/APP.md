@@ -6,50 +6,82 @@ features, weldments, motion studies and rendering. Read `SKILL.md` first; this f
 - **Port:** on by default, whatever launched it: 27878 or the next free port, published in `control/current.port`. `craft.py` finds it, and the token.
   So you can usually attach to the person's session with no relaunch. A launch with `--control` doesn't take the foreground.
 - **Auth:** a per-launch token, read from `control/<port>.token` next to `current.port`.
-- **Grouping:** `engine.batch` rolls everything back on failure (at most 10,000 commands); each step stays its own undo entry. `edit.checkpoint` →
-  `edit.restore_checkpoint` returns to a point, undo history included.
-- **Surface:** `craft.py solidcraft families`. Sweep (0.49.1): 903 commands, 724 run or refuse with a stated reason on a scratch part, 179 skipped for outside effects, none hung.
+- **Grouping:** `engine.batch` (`c.batch`) rolls everything back on failure (at most 10,000 commands); each step stays its own undo entry.
+  `edit.checkpoint` (no name: keep the id it returns) → `edit.restore_checkpoint` returns to a point, undo history included (`solidcraft-editing`
+  says how checkpoints are used up).
+- **Surface:** `craft.py solidcraft families` (0.58.0: 1,124 commands). Sweep (0.49.1): 903 commands, 724 run or refuse with a stated reason on a scratch part, 179 skipped for outside effects, none hung.
 
-## How a design works
+## Start with SolidCraft's own guides
 
-History-based, like Fusion: **sketch → feature → body**, with every step in a timeline that recomputes when anything changes. So the valuable output
-isn't a shape, it's a model that can still change. Prefer:
+SolidCraft ships guides for AI agents (from 0.56): `solidcraft-cli skill` lists them, `solidcraft-cli skill NAME [FILE]` prints one, and its MCP
+server's `skill_reference {skill}` serves the same. For building, changing and checking designs they say more than this file does: **read the one
+that fits before that kind of task.** This file covers the rest: getting in, the person's window, drawings, files and links, and what testing turned up.
 
-- **Named parameters** for what might change (`parameters.add {name, expression, unit}`). Expressions work nearly everywhere, sketch points included: `"W / 2"`.
-- **Editing features** over rebuilding: `timeline.edit {feature, set}`, `parameters.change {name, expression}` (the reply says how much recomputed and any errors).
-- **Names.** `timeline.rename` features you'll refer to. Features, sketches and bodies are addressed by name or id.
-- **Geometry picks by world point:** `{"edges": [[x,y,z]]}` is a point on the edge, in mm. Read positions from `document.inspect {measure: true}` (bounding boxes, volume, area, face types).
+| Guide | Read it for |
+|---|---|
+| `solidcraft-modeling` (+ `reference.md`) | any new part: work the numbers out first, build in a few staged batches, check each stage with a measure against your own figures; plane orientations, predictable ids, tolerances, print preparation |
+| `solidcraft-editing` | changing a design: feature inputs are parameters (`parameters.list {filter: "feature"}`), inserting a feature earlier, checkpoints, crash recovery |
+| `solidcraft-checking` (+ `reference/porting.md`) | what SolidCraft doesn't check for you (parameter ranges, every value of a choice, `compare_step`), designs kept in git as `.json`, porting from build123d, CadQuery, OpenSCAD or STEP |
+| `solidcraft-mechanisms` (+ `reference.md`) | assemblies: grounding, joints and their origins, motion links, closed loops, motion studies |
+| `solidcraft-sheetmetal` (+ `reference.md`) | flanges, bends, flat patterns, DXF, bend tables (never invent a K-factor) |
+| `solidcraft-reporting` | turning a crash or a wrong result into a bug report; the person approves before anything is filed |
 
-A STEP import has no history: it arrives as one Import feature, with edits on top of it (`solid.press_pull`, `solid.offset_face`, `face.delete`, `solid.move`).
+The guides were written against different releases (their own notes: reporting 0.18.2, mechanisms after 0.11.1, checking 0.46.2 and 0.21.0),
+so test before you rely on one fact. Tested on 0.58, these have moved on:
 
-## Whole-task recipe (tested)
+- `solid.shell` shells a lofted body (a loft from a square to a circle came back closed); the modeling reference says lofted and swept bodies
+  are refused.
+- An edge pick farther than about 5% of the body's size from every edge is refused ("the nearest edge is 50.000 mm away"), as
+  `solidcraft-modeling` says; `solidcraft-reporting` still says picks have no limit.
+- In a design in inches a bare number is inches for a feature size (`distance: 1` extruded 25.4 mm) but millimetres for sketch coordinates and
+  world points; the modeling reference says lengths are in mm.
+- `solidcraft-checking` says building in the person's open app needs extra launch flags: an ordinary launch is enough for `mcp --connect` (below).
+
+### Three ways in
+
+The guides speak MCP (`batch`, `execute`, `measure`, `inspect_design`, `screenshot`). Each way in reaches the same commands:
+
+1. **The person's window, through MCP.** `solidcraft-cli mcp --connect 127.0.0.1:PORT --token TOKEN`, with the port and token `craft.py` uses
+   (`control/current.port`, `control/<port>.token`), puts SolidCraft's MCP server on the open design; `solidcraft-cli mcp setup --live` adds it to
+   an AI client as `solidcraft-live`. The guides' tools then act on what the person has open (0.58: `batch` changed a parameter in the window),
+   with `assistant_*` tools for SolidCraft's own chat. The way to model with the guides in someone's design; it can't click.
+2. **The person's window, through the control port (`craft.py`):** everything the window does, clicks and dialogs included (Driving the GUI). The
+   guides' tools map to it: `execute`/`call_command` → `c.run(id, params)`; `batch` → `c.batch([(id, params), …])`; `measure` →
+   `c.run("inspect.measure")`; `inspect_design` → `c.call("document.inspect", {…})`; `screenshot` → `c.render(path)` (the model) or `c.shot(path)`
+   (the window); `open`/`save`/`export` → `c.open`, `c.save`, `c.export`.
+3. **No window:** `solidcraft-cli` (Headless).
+
+## Building a part through craft.py (tested 0.58)
+
+A design is a timeline: sketch → feature → body, recomputed when a parameter or feature changes, so the valuable output is a model that can still
+change. The modeling guide's stages, through `c.batch`:
 
 ```python
 c = Craft("solidcraft")
-for name, value in (("W", "80 mm"), ("L", "60 mm"), ("T", "8 mm"), ("vial_d", "16 mm"), ("pitch", "24 mm")):
-    c.run("parameters.add", {"name": name, "expression": value, "unit": "mm"})
-c.run("sketch.create", {"plane": "XY"})
-c.run("sketch.rectangle.center", {"center": [0, 0], "corner": ["W / 2", "L / 2"]})
-c.run("sketch.finish")
-c.run("solid.extrude", {"distance": "T"})                                  # feature "Extrude1", body "Body1"
-c.run("sketch.create", {"plane": "XY"})
-c.run("sketch.circle.center", {"center": [-24, -12], "radius": "vial_d / 2"})
-c.run("sketch.finish")
-c.run("solid.extrude", {"distance": "T", "operation": "cut"})              # "Extrude2"
-c.run("solid.pattern.rectangular", {"features": ["Extrude2"], "dir1": [1, 0, 0], "count1": 3, "spacing1": "pitch",
-                                    "dir2": [0, 1, 0], "count2": 2, "spacing2": "pitch"})
-c.run("solid.fillet", {"edges": [[40, 30, 4], [-40, 30, 4], [40, -30, 4], [-40, -30, 4]], "radius": "4 mm"})
+c.batch([("parameters.add", {"name": n, "expression": v, "unit": "mm"}) for n, v in
+         (("W", "80 mm"), ("L", "60 mm"), ("T", "8 mm"), ("vial_d", "16 mm"), ("pitch", "24 mm"))])
+c.batch([("sketch.create", {"plane": "XY", "name": "Plate sketch"}),
+         ("sketch.rectangle.center", {"center": [0, 0], "corner": ["W / 2", "L / 2"]}), ("sketch.finish", {}),
+         ("solid.extrude", {"distance": "T", "name": "Plate"}),                     # body "Body1"
+         ("sketch.create", {"plane": "XY", "name": "Vial sketch"}),
+         ("sketch.circle.center", {"center": [-24, -12], "radius": "vial_d / 2"}), ("sketch.finish", {}),
+         ("solid.extrude", {"distance": "T", "operation": "cut", "name": "Vial"}),
+         ("solid.pattern.rectangular", {"features": ["Vial"], "dir1": [1, 0, 0], "count1": 3, "spacing1": "pitch",
+                                        "dir2": [0, 1, 0], "count2": 2, "spacing2": "pitch"})])
+c.run("solid.fillet", {"edges": [[40, 30, 4], [-40, 30, 4], [40, -30, 4], [-40, -30, 4]], "radius": "4 mm"})   # a risky step on its own
+c.run("inspect.measure")["bodies"][0]["volume_mm3"]                         # 28,639 mm³, as worked out beforehand
 c.run("material.assign", {"bodies": ["Body1"], "material": "Aluminum"})    # material.list; then assembly.mass_properties
-c.run("parameters.change", {"name": "W", "expression": "100 mm"})          # the whole model rebuilds
+c.run("parameters.change", {"name": "W", "expression": "100 mm"})          # the whole model rebuilds: 38,239 mm³
 c.call("ui.view", {"view": "iso"}); c.call("ui.view", {"view": "fit"})
 c.render("part.png"); c.save("part.sc"); c.export("part.step")             # also .stl, .3mf, .obj, .urdf
 ```
 
-Assemblies: `component.create {name}` (it becomes active: new sketches and features go in it; `component.activate` to switch), `file.insert_step {path}` (STEP, IGES,
-FCStd, 3dm: a new component), `file.insert_mesh` (STL, OBJ, 3MF), `component.insert_design` (a linked `.sc`: all its solid bodies, placed as in that design;
-`occurrence.copy` places another, starting where its source is, and `occurrence.move {matrix, space}` moves by a rigid matrix), then `joint.create {type, a, b}` with origins such as `{"occurrence": "Lid:1", "circle": [x, y, z]}`. `joint.list` reports
-conflicts and degrees of freedom; `joint.solve`, `joint.drive`, `motion.study` move and study them. Robot exports: `body.collision`, `component.physical_override`, `joint.dynamics` and `joint.origin_frame` land in the URDF
-(tested). `motion.simulate` refuses any joint with limits and uses material densities, not `physical_override` (0.49.1).
+A STEP import has no history: it arrives as one Import feature, with edits on top of it (`solid.press_pull`, `solid.offset_face`, `face.delete`, `solid.move`).
+
+Assemblies: see `solidcraft-mechanisms`. Beyond it: `file.insert_step {path}` (STEP, IGES, FCStd, 3dm: a new component), `file.insert_mesh`
+(STL, OBJ, 3MF), `occurrence.move {matrix, space}` (by a rigid matrix). Robot exports: `body.collision`, `component.physical_override`,
+`joint.dynamics` and `joint.origin_frame` land in the URDF (tested). `motion.simulate` refuses any joint with limits and uses material densities,
+not `physical_override` (0.49.1).
 
 ## Driving the GUI
 
@@ -129,7 +161,7 @@ c.run("drawing.close")                                                 # back to
 ## Headless
 
 ```bash
-solidcraft-cli run script.json --out part.step --save part.sc   # a script: [{"command": …, "params": …}, …]
+solidcraft-cli run script.json --out part.step --save part.sc   # a script: {"commands": [{"command": …, "params": …}]}, or the bare list (both run, 0.58)
 solidcraft-cli eval --in part.sc                                # measurements as JSON
 solidcraft-cli snapshot --in part.sc --out part.png --view iso --width 800 --height 600
 solidcraft-cli commands                                         # the catalogue, without a window
@@ -138,11 +170,15 @@ solidcraft-cli check part.sc                                    # Check Drawing 
 
 All tested. `run --in design.sc` applies a script to an existing design, which suits batch variants; drawing commands work in a script too
 (`drawing.create`, then `drawing.export` with a `path`). `script` turns a design's history back into a script (designs with components too, from 0.45.0).
+`--param`, `--timings` and `--allow-errors` are in the modeling reference and `solidcraft-reporting`.
 
 **Step by step, for batch work:** `run` stops the whole script at the first failure. To check each step and react (retry another way, fall back to
 an import), drive `solidcraft-cli mcp --headless --allow-any-path` instead: an MCP server on stdio whose `execute` tool runs one command and replies,
-with `batch`, `measure`, `inspect_design`, `undo`, `open`, `save`, `export` and `new_design` alongside. `apps/solidcraft/headless.py` wraps it, with a
-time limit on every call:
+with `batch`, `measure`, `inspect_design`, `undo`, `open`, `save`, `export` and `new_design` alongside. From 0.56 `tools/list` shows only the core
+tools (`find_commands`, `call_command`, `batch`, `measure`, `inspect_design`, `body_topology`, `pending`, `skill_reference`); the others still
+answer by name (`--all-tools` lists them), and `call_command {id, params}` is `execute {command, params}` under its new name. There is no
+`file.open` command: open a design with the `open` tool. `--http 127.0.0.1:PORT` serves one warm session to several local clients.
+`apps/solidcraft/headless.py` wraps the stdio server, with a time limit on every call:
 
 ```python
 sys.path.insert(0, "<skill>/apps/solidcraft"); from headless import Session, Hang
@@ -152,7 +188,9 @@ with Session(timeout=60) as s:
 ```
 
 A call over the limit kills that session and raises `Hang`: start a new `Session` and carry on from the last saved design. Run sessions one at a time;
-each holds a whole kernel.
+each holds a whole kernel. A session grows with every design it opens and keeps the memory after `new_design`: in a batch over hundreds of
+designs, start a new `Session` every few dozen. One large assembly alone (111 linked parts) took more than 4 GB in 0.56, so watch the
+process's memory rather than capping it low.
 
 ## Teaching fundamentals
 
@@ -161,7 +199,9 @@ constrain and dimension until it's fully defined, finish, then make a feature fr
 
 ## Checking what you built or imported
 
-Measure after anything you didn't draw yourself, and compare with the source: each body has `volume_mm3` and `closed`. `inspect.measure` (a command,
+For checking what you build, follow `solidcraft-modeling` (predict, then measure each stage) and `solidcraft-checking`. For what you import or
+open, measure after anything you didn't draw yourself, and compare with the source: each body has `volume_mm3` and `closed` (also `bbox`, `faces` and
+`face_types`, e.g. `{"plane": 10, "cylinder": 3}`). `inspect.measure` (a command,
 so the same headless and live) gives every body in world placement, those in placed components included; `inspect_design` lists only the design's
 own bodies, so it misses an assembly's parts. `joint.list` gives the joints and any conflicts. To check a saved design rather than its cached result,
 run `timeline.compute_all` after opening it. In version 0.49.1 these needed checking:
@@ -175,30 +215,57 @@ run `timeline.compute_all` after opening it. In version 0.49.1 these needed chec
   cleanly; or import threads as a mesh. Toroidal fillet faces, wrong in 0.43.0, now import with the right volume.
 - **Body names** of a STEP import come from its header ("Open CASCADE STEP translator 7.8 1"): pass `name`, or rename after.
 - **Linked designs:** `component.insert_design` refuses a design holding only meshes ("no solid bodies to link"; insert the mesh instead).
-  Linked bodies now keep their volume (0.30.1 lost a third of one); compare with the source anyway.
+  Linked bodies now keep their volume (0.30.1 lost a third of one), but one can still come in open although its own design measures closed
+  (0.49.1, 0.50.0: a solid imported from FreeCAD whose fillet faces' pcurves fail, read back from the design's saved B-rep). From 0.50.0 the reply's
+  `warnings` say why ("left out: face #…"). Check `closed` with `inspect.measure` after linking; insert that body as STEP instead when it fails.
 - **Mesh bodies** can be moved, measured and exported, not used in booleans or features. `mesh.convert {body}` rebuilds a closed mesh of constant
   section (prisms, cylinders) as a solid with planar and cylindrical faces, which can: an STL cylinder came back closed, within 0.02% of its volume.
   A design holding an 8M-triangle mesh saves (0.45.0 refused 6.9M).
 - **Kernel refusals and hangs:** the booleans, fillets (curved and smooth edges included), holes, combines and extrude cuts that failed or hung
-  in earlier versions now match FreeCAD. Still refused: shells of freeform bodies ("the offset is refused … no certified bound"). No known call
-  hangs in 0.49.1, but there is still no cancel: headless, give each call a time limit (above); live, `ui.inspect` shows `busy`.
+  in earlier versions now match FreeCAD, and in 0.58 shells of lofted bodies work too (0.49.1: "the offset is refused … no certified bound"). Modelling
+  calls no longer hang (0.49.1), but an STL export at a fine chord gave no answer in 400 s on one body (0.50.0, see Pitfalls), and there is
+  still no cancel: headless, give each call a time limit (above); live, `ui.inspect` shows `busy`.
 
 These change from release to release: test before working around them, and drop a workaround once it is no longer needed.
+
+## Linked designs and shared folders (tested on 1,079 designs in 0.56; unchanged in 0.58)
+
+An assembly keeps each linked design as a path relative to itself, plus a copy of its bodies, so a folder of designs can move as a whole.
+Inserting and placing linked designs is in `solidcraft-mechanisms`; saving without their bodies (`linked_bodies: false`) in `solidcraft-checking`.
+
+- `component.links` lists the links with `file` (resolved), `found`, and `state` and `reason` when one can't be reached (`missing`,
+  `unreadable`, `not_allowed`).
+- **Moving or renaming a linked design breaks the designs that link to it.** `file.move` moves the file but leaves them broken (its
+  `warnings` name those in nearby folders); `file.copy` copies a design and rebases its links to keep pointing at the originals. To
+  rearrange a folder, copy the parts, then open each assembly, `component.relink {component, path}` each link to its new place (bodies,
+  placements and joints are kept) and save; check `found` again after.
+- A link whose file is gone (an imported STEP from a temporary folder) still shows its bodies, but as a missing link in every session:
+  `component.break_link {component}` makes them the design's own. On a `.sc` it brings the design's history in.
+- An open design leaves `.~<name>.sc.lock` beside it. In a shared folder (OneDrive, a network drive), `file.locks {folder}` says whose it is
+  and whether it is live; don't save over a design someone has open.
 
 ## Pitfalls
 
 - **A covered window draws no frames:** `ui.screenshot` fails and clicks wait. `ui.render` still works: it shows the model in the window's theme, and `ui.set {"dark": false}` gives a light background for print.
 - **Status messages** can report old errors; read `ui.inspect` → `dialog.error` and the reply of your own call, not only the status line.
-- **`file.save` and `file.save_as` write design files only**: STEP, STL and so on go through `file.export`.
 - **Long sessions:** once about 32 designs have been opened in one run of the app (closed ones count), `panel.*` and `layout.get/reset` refuse with
   `collection_limit: retained document owner cap`. Modelling commands still work. Restarting the app clears it (0.45.0, 0.49.1).
-- **Killing the app** leaves an unclean-exit report and a notice at next start. Quit with `app.quit`, and only apps you started.
+- **Quitting:** `craft.py solidcraft call app.quit` (a control method: `run app.quit` is refused as an unknown command, 0.58).
 - **`app.quit {force: true}` with unsaved changes leaves a recovery entry,** which prompts at the next start. Save first, or clear your own with `doc.recovery_list` and `doc.recovery_discard {id}`.
 - **`--isolated`** still writes token, session and recovery files to the real SolidCraft folder.
 - **`save` over an existing file** leaves the previous version beside it as `.sc.bak`. Delete your own in batch work; they add up.
-- **`file.export_stl {quality}`** sets the chord relative to each body's size (`standard` is coarse on large parts: 0.17 mm on an 848 mm body);
-  use `fine` or `finest` for measuring, and `bodies` to export only some.
-- **`edit.checkpoint`** takes no name; keep the id it returns. Only the last 16 are kept.
+- **`file.export_stl {quality}`** sets the chord relative to each body's size (`standard` 2e-4, `fine` 5e-5, `finest` 1e-5: `standard` is 0.17 mm
+  on an 848 mm body, `fine` makes millions of triangles of small detailed parts). For measuring or comparing with another CAD's STL, pass `chord`
+  in mm instead (0.50.0), the same for every body: Onshape exports at 0.01 mm, and `chord: 0.01` gave half the triangles of `fine` and a match.
+  `chord` has no angle limit (Onshape's has 0.05 rad), so small round parts come out light: a 13 mm inductor lost 0.24% at 0.01 mm. For a
+  close match export per body (`bodies`) at the smaller of 0.01 mm and 2e-4 of its diagonal, and join the STLs. For viewing a large assembly,
+  `chord: 0.1` made 2M triangles where `standard` made 19M. Triangle count and time don't follow the chord: a body of 164 planar faces with
+  intricate outlines made 150k triangles in 6 s at 0.1 mm, 2.2M in 99 s at 0.05, and no answer in 400 s at 0.01, though planar faces come
+  out exact at any chord (check `inspect.measure`'s `face_types` and use 0.1 for those). A 146 mm bottle took 17 s and 334k triangles at
+  0.1 mm, 4 s and 179k at 0.03, 6 s and 340k at 0.01, so don't take a slow coarse export as a sign that finer will hang.
+- **`solid.combine` intersect or cut that leaves disconnected pieces** makes each a body of its own (`touching` only applies
+  to join): the target keeps one piece in `changed_bodies` and the rest arrive in `created_bodies`. Half a helical thread,
+  cut by a plane through its axis, came back as 10 bodies; reading only the target lost 88% of it.
 - **3D sketch commands** (`sketch.line3d`, 3D dimensions) need `sketch.options {sketch_3d: true}` on the sketch first.
 - **Projecting from one copy of a repeated part:** `sketch.project {refs: [{edge: [x, y, z], path: [occurrence ids], body: "Body1"}]}`;
   `path` without `body` is refused ("no body `` at that placement"). After moving parts, `sketch.update_references {capture: true}`.
@@ -218,4 +285,5 @@ These change from release to release: test before working around them, and drop 
 - **`plugin.install` unpacks into the real SolidCraft plugins folder even in an isolated instance:** ask first, or use `dry_run`.
 - **`canvas.insert` / `canvas.decal`** take only `path` (`data` is refused); `solidcraft-cli snapshot` draws neither.
 - **`mesh.reduce`** stops well short of small targets on prismatic meshes and says so in `warning`.
-- **Units:** a bare number is in the design's units (mm by default), and in millimetres for world points. Say `"2 in"` when you mean it.
+- **Units:** a bare number is in the design's units for feature sizes (mm by default; in an inch design `distance: 1` is 25.4 mm), and in
+  millimetres for sketch coordinates and world points (0.58). Say `"2 in"` when you mean it.
