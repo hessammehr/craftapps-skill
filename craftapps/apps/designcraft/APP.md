@@ -5,7 +5,7 @@ writes `.designcraft`, IDML, PDF (including PDF/X) and EPUB. Use InDesign's voca
 
 - **Port:** only with `--control`, so `craft.py designcraft launch`; no token. If it's running without a port, it has to be saved, quit and relaunched: ask.
 - **Grouping:** steps one by one, one undo entry each. `script.run {text}` takes a JSON array of `{command, params}` (or `command.id {json}` lines) with `$N.path` references, and refuses the whole script before running if a command or parameter is wrong.
-- **Surface:** `craft.py designcraft families`. Sweep of 0.21.1: 764 commands, 512 run or refuse with a stated reason on a scratch page, 252 skipped for outside effects, none hung.
+- **Surface:** `craft.py designcraft families`. Sweep of 0.22.0: 768 commands, 514 run or refuse with a stated reason on a scratch page, 254 skipped for outside effects, none hung.
 - **Upstream agent guide:** `craft.py designcraft docs` fetches `agents.md`, worth reading for data merge, books and alternates.
 
 ## How a document works
@@ -52,7 +52,7 @@ craft.py designcraft call ui.pointer '{"events": [{"kind": "down", "x": 100, "y"
 craft.py designcraft call ui.menu.invoke '{"command": "object.textFrameOptions"}' # no params: opens the dialog if the item has one
 craft.py designcraft call ui.dialog.open '{"id": "paragraphStyleOptions", "fields": {"name": "Body", "section": "Basic Character Formats"}}'
 craft.py designcraft dialog set '{"columns": 3, "gutter": "5 mm"}'; craft.py designcraft dialog ok   # dialog lengths are strings with units
-craft.py designcraft call ui.set '{"zoom": 1, "page": 0, "fit": "page"}'          # also rulers, guides, frameEdges, baselineGrid
+craft.py designcraft call ui.set '{"zoom": 1, "page": 1, "fit": "page"}'          # page is 1-based here; also rulers, guides, frameEdges, baselineGrid
 ```
 
 Pointer and key input is queued across frames. After a drag, wait for the document state, and for `canUndo` before testing undo. `ui.key` doesn't reach native-menu shortcuts like Cmd+Z on macOS; use `ui.menu.invoke` or `edit.undo`. `ui.text` types into a text frame; `ui.ime` sends input-method events.
@@ -80,15 +80,24 @@ Control methods: grep `craft.py designcraft docs` for `| \`ui.`.
 designcraft-cli run --cmd 'file.new={"preset":"A4"}' --cmd 'frame.create={"rect":[40,40,300,200],"content":"text"}' --export out.pdf   # tested
 designcraft-cli script job.json --in in.designcraft --save out.designcraft --export out.pdf   # tested; job.json as for script.run, "$0.story" references work
 designcraft-cli commands FILTER; designcraft-cli describe COMMAND; designcraft-cli validate-pdf out.pdf --standard x4
-designcraft-cli app --port P COMMAND JSON      # send one command to a running app
-designcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, own engine; tested on 0.21.1
+designcraft-cli app --port P COMMAND JSON      # send one command to a running app (`--method ui.inspect` for a control method); tested
+designcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, own engine; tested on 0.22.0
 ```
 
-MCP tools include `new_document`, `open_document`, `execute {command, params}`, `batch`, `set_story_text {story, text}`, `export_png`,
-`render_page`, `save_document`. Paths outside the roots are refused. **`mcp --connect PORT` drives a running app and isn't confined by the
+`designcraft-cli script --help` is the built-in guide to script text (line syntax, `$N.path`, `$last`, `${N.path}`, `$$`): read it rather than this file.
+Unlike `script.run`, the CLI's `script` doesn't check the steps first: it stops at the failing step with the earlier ones applied (`--save` and `--export` are then
+skipped; `--keep-going` records the error and carries on). `script --connect PORT` runs the steps in a running app. `run` and `script` take `--sample` for a
+document to try things on, and `--export` also writes `.idml`, `.epub`, `.pptx`, `.png`, `.jpg`; in `run`, `--page N --scale S --pdf-options JSON` apply to the
+exports after them and `--all-pages DIR` writes a PNG per page (all tested).
+
+The MCP server describes itself (`instructions`, 26 tools, resources `designcraft://document` and `designcraft://commands`). Headless it offers the document
+tools (`new_document`, `open_document`, `execute {command, params}`, `batch {commands | script}`, `inspect_document`, `get_story`, `set_story_text`, `place_image`,
+`render_page`, `export_png`, `save_document`) and tool input (`select_tool`, `pointer`, `key`, `type_text`, `ime`); the window tools (`screenshot`, `click`,
+`drag`, `menu_list`, `ui_inspect`, `ui_set`, `dialog_*`) answer only with `--connect`. `click` and `drag` take window points: a document point is at
+`(x - view.origin.x) * zoom + canvasRect[0]`, likewise y (from `ui_inspect`; tested). No MCP tool opens a dialog. Paths outside the roots are refused. **`mcp --connect PORT` drives a running app and isn't confined by the
 roots**: don't use it on the person's app without asking.
 
-In `/Applications/DesignCraft.app/Contents/MacOS/` on macOS. Its catalogue (568 commands in 0.21.1) leaves out the GUI-only ones: dialogs and panels (`app.*Dialog`, `app.*Panel`), `view.*`, `window.*`, `help.*`, `fit.*` and `color.apply*`.
+In `/Applications/DesignCraft.app/Contents/MacOS/` on macOS. Its catalogue (570 commands in 0.22.0) leaves out the GUI-only ones: dialogs and panels (`app.*Dialog`, `app.*Panel`), `view.*`, `window.*`, `help.*`, `fit.*` and `color.apply*`.
 
 ## Teaching fundamentals
 
@@ -109,4 +118,10 @@ Pages panel for pages and parents, Layers and Properties on the right; as in InD
 - **`columnsKind: "flexibleWidth"` is only stored** (for IDML): the frame keeps its column count however wide it gets.
 - **Headless `file.recovery.save {background: true}` writes nothing:** the CLI exits first. Leave `background` out there.
 - **`edit.pasteImage` of bytes the document already holds** reuses that image and its Links name; `name` is ignored.
+- **`ui.pointer` in a document without facing pages lands half a page width to the right** (0.22.0, also the MCP `pointer` tool, headless too): a drag from
+  x 100 on single-page A4 draws at 397.6. Subtract half the page width from x there; facing-page documents are right. Drawn edges can also land a few points off the pointer (snapping): read the bounds back.
+- **Saving to a `.idml` path turns the document into an IDML file** (0.22.0): plain `file.save` then writes IDML again, and refuses while `file.idmlLosses` counts
+  editorial notes or endnotes unless `allowLoss: true`. To keep working in `.designcraft`, use `file.exportIdml` or `file.saveACopy`.
+- **Missing links without the files on disk:** `links.relinkFiles {files: [{name, base64, path?}]}` matches them by name and embeds the bytes (tested); with files on disk use `links.relink`.
+- **Right-to-left books:** `file.new {binding: "rightToLeft"}` or `layout.documentSetup {binding}` (page 1 becomes a left page; kept through IDML; tested). `document.inspect` shows it only as the pages' `side`.
 - **Placed files stay linked:** keep them where they are, or `links.embed`. `latex_math.py` keeps its PDFs in the temporary folder, so embed them for a document you're keeping.
