@@ -9,7 +9,7 @@ features, weldments, motion studies and rendering. Read `SKILL.md` first; this f
 - **Grouping:** `engine.batch` (`c.batch`) rolls everything back on failure (at most 10,000 commands); each step stays its own undo entry.
   `edit.checkpoint` (no name: keep the id it returns) → `edit.restore_checkpoint` returns to a point, undo history included (`solidcraft-editing`
   says how checkpoints are used up).
-- **Surface:** `craft.py solidcraft families` (0.58.0: 1,124 commands). Sweep (0.49.1): 903 commands, 724 run or refuse with a stated reason on a scratch part, 179 skipped for outside effects, none hung.
+- **Surface:** `craft.py solidcraft families` (0.60.1: 1,141 commands). Sweep (0.60.1): 917 run or refuse with a stated reason on a scratch part, 224 skipped for outside effects, none hung.
 
 ## Start with SolidCraft's own guides
 
@@ -27,10 +27,10 @@ that fits before that kind of task.** This file covers the rest: getting in, the
 | `solidcraft-reporting` | turning a crash or a wrong result into a bug report; the person approves before anything is filed |
 
 The guides were written against different releases (their own notes: reporting 0.18.2, mechanisms after 0.11.1, checking 0.46.2 and 0.21.0),
-so test before you rely on one fact. Tested on 0.58, these have moved on:
+so test before you rely on one fact. Tested on 0.60.1, these have moved on:
 
-- `solid.shell` shells a lofted body (a loft from a square to a circle came back closed); the modeling reference says lofted and swept bodies
-  are refused.
+- `solid.shell` shells a lofted body (a loft from a 40 mm square to a 24 mm circle came back closed at 0.5 to 1.5 mm; 2 mm was refused with
+  "a wall of 2 mm does not fit … a wall of 1 mm builds"); the modeling reference says lofted and swept bodies are refused.
 - An edge pick farther than about 5% of the body's size from every edge is refused ("the nearest edge is 50.000 mm away"), as
   `solidcraft-modeling` says; `solidcraft-reporting` still says picks have no limit.
 - In a design in inches a bare number is inches for a feature size (`distance: 1` extruded 25.4 mm) but millimetres for sketch coordinates and
@@ -43,7 +43,7 @@ The guides speak MCP (`batch`, `execute`, `measure`, `inspect_design`, `screensh
 
 1. **The person's window, through MCP.** `solidcraft-cli mcp --connect 127.0.0.1:PORT --token TOKEN`, with the port and token `craft.py` uses
    (`control/current.port`, `control/<port>.token`), puts SolidCraft's MCP server on the open design; `solidcraft-cli mcp setup --live` adds it to
-   an AI client as `solidcraft-live`. The guides' tools then act on what the person has open (0.58: `batch` changed a parameter in the window),
+   an AI client as `solidcraft-live`. The guides' tools then act on what the person has open (0.60.1: `batch` changed a parameter in the window),
    with `assistant_*` tools for SolidCraft's own chat. The way to model with the guides in someone's design; it can't click.
 2. **The person's window, through the control port (`craft.py`):** everything the window does, clicks and dialogs included (Driving the GUI). The
    guides' tools map to it: `execute`/`call_command` → `c.run(id, params)`; `batch` → `c.batch([(id, params), …])`; `measure` →
@@ -54,7 +54,7 @@ The guides speak MCP (`batch`, `execute`, `measure`, `inspect_design`, `screensh
 ## Whole-task recipe (tested)
 
 A design is a timeline: sketch → feature → body, recomputed when a parameter or feature changes, so the valuable output is a model that can still
-change. Building a part through `craft.py` in the modeling guide's stages, with `c.batch` (0.58):
+change. Building a part through `craft.py` in the modeling guide's stages, with `c.batch` (0.60.1):
 
 ```python
 c = Craft("solidcraft")
@@ -80,8 +80,15 @@ A STEP import has no history: it arrives as one Import feature, with edits on to
 
 Assemblies: see `solidcraft-mechanisms`. Beyond it: `file.insert_step {path}` (STEP, IGES, FCStd, 3dm: a new component), `file.insert_mesh`
 (STL, OBJ, 3MF), `occurrence.move {matrix, space}` (by a rigid matrix). Robot exports: `body.collision`, `component.physical_override`,
-`joint.dynamics` and `joint.origin_frame` land in the URDF (tested). `motion.simulate` refuses any joint with limits and uses material densities,
-not `physical_override` (0.49.1).
+`joint.dynamics` and `joint.origin_frame` land in the URDF (tested); `file.export` also writes `mjcf` (MuJoCo, by `format`), `sdf`, `glb`, `usd` and
+`3dm`. `motion.simulate` treats a joint's limits as rigid stops (0.49.1 refused them) and still uses material densities, not
+`physical_override` (0.60.1).
+
+New kinds of work, each tested once in 0.60.1 (`craft.py solidcraft find` gives the rest): subdivision Forms (`form.prototype.create` → sculpt →
+`form.prototype.commit`; `form.edit` reopens one); standard parts as components (`gear.insert`, `pulley.insert`, `shaft_spline.insert`,
+`parts.insert {auto_length}` in a hole); plate joinery (`solid.finger_joint`, `solid.tab_slot`, `solid.dogbone`); welds (`weld.*`) and cables
+(`route.create` → `route.body`); model GD&T (`annotation.*`) and review notes (`markup.*`); manufacturing checks (`inspect.holes`,
+`inspect.machinability`, `inspect.thickness`, `inspect.overhang.report`, `inspect.tolerance_stack`); `surface.midsurface` of a thin-walled body.
 
 ## Driving the GUI
 
@@ -109,26 +116,28 @@ Views side by side: `tab.view.pop_out` needs a second view in the main window fi
 
 | Family | What |
 |---|---|
-| `sketch` (146) | lines, rectangles, circles, arcs, splines, slots, polygons, `constraint.*`, `dimension`, project, offset, trim; 3D sketches |
-| `solid` (37) | `extrude revolve sweep loft pipe coil rib web emboss thread hole shell draft fillet chamfer combine mirror pattern.* press_pull offset_face move split_*`, primitives |
-| `surface` (19) | `boundary patch stitch thicken extend trim loft offset ruled blend fair fillet match` |
-| `sheet` (18), `frame` (11), `plastic` (7) | sheet metal with flat patterns and DXF, weldment members, plastic bosses, lips, snap fits |
+| `sketch` (169) | lines, rectangles, circles, arcs, splines, slots, polygons, `constraint.*`, `dimension`, project, offset, trim, groups; 3D sketches and freehand ink |
+| `solid` (46) | `extrude revolve sweep loft pipe coil rib web emboss thread hole shell draft fillet chamfer combine mirror pattern.* press_pull offset_face move split_*`, primitives, `dome wedge cam dogbone finger_joint tab_slot vertex_chamfer transform_face` |
+| `surface` (25), `form` (36) | `boundary patch stitch thicken extend trim loft offset ruled blend fair fillet chamfer match midsurface morph`; subdivision Forms (`form.prototype.*`) |
+| `sheet` (22), `bend_note` (3), `frame` (15), `weld` (8), `plastic` (7) | sheet metal with flat patterns, press-in hardware and DXF; weldment members, copes, end plates; welds with symbols and a QA export; plastic bosses, lips, snap fits |
+| `gear` (2), `pulley` (1), `shaft_spline` (1), `parts` (5), `generator` (6) | involute gears, belt pulleys, splines, fasteners and bearings, parts from ordering codes |
 | `construct` (25) | planes, axes and points to build from |
-| `parameters` (13), `config` (9) | named values, and configuration tables (variants of a design) |
-| `timeline` (26), `browser` (12) | History: `edit redefine reorder suppress rollback roll_to group inspect dependents` |
-| `component` (33), `occurrence` (8), `explode` (4), `parts` (5) | assembly structure, linked designs, positions, exploded views, fasteners |
-| `joint` (21), `motion` (12), `contact` (7) | joints, drives, gears, motion studies, plots, collisions |
-| `inspect` (23), `assembly` (6), `model` (5), `expr` (1) | measure, section, interference, clearance, zebra, curvature, BOM, mass properties |
-| `material` (8), `appearance` (10), `canvas` (8) | physical materials, looks, decals, canvases |
+| `parameters` (14), `config` (9) | named values, and configuration tables (variants of a design) |
+| `timeline` (26), `browser` (16) | History: `edit redefine reorder suppress rollback roll_to group inspect dependents`; visibility, isolate, opacity |
+| `component` (40), `occurrence` (9), `assemble` (3), `explode` (4) | assembly structure, linked designs and part files, positions, Assemble mode, exploded views |
+| `joint` (21), `motion` (13), `contact` (7), `route` (7) | joints, drives, gears, motion studies, plots, collisions, cable routes |
+| `inspect` (41), `assembly` (8), `model` (6), `expr` (1) | measure, section, interference, clearance, zebra, curvature, holes, thickness, overhang, machinability, tolerance stacks, BOM, mass properties |
+| `annotation` (19), `markup` (9), `note` (4) | GD&T on the model (planes, frames, datums), review markups with replies and pictures, notes |
+| `material` (8), `appearance` (10), `canvas` (8), `body` (8) | physical materials, looks, decals, canvases, print faces and how a body is drawn |
 | `render` (65) | environment, lights, cameras, shots, the path-traced render workspace |
-| `drawing` (132) | 2D drawings of the design: sheets, views, dimensions, notes, centre marks and lines, balloons, parts lists, revisions (see "Drawings") |
-| `file` (28), `doc` (5), `document` (8), `library` (3), `pointcloud` (6), `mesh` (2) | save, export (`file.export_sdf`: a Gazebo model folder; OpenUSD, Rhino), insert (Gerber too); recovery; open designs in tabs; point clouds; mesh conversion and reduction |
-| `view` (54), `select` (8), `edit` (5), `settings` (7) | view tools, selection, undo, checkpoints, setting profiles |
-| `panel` (25), `layout` (6), `tab` (30), `note` (4) | the window's panels and layouts, tabs (views of a design side by side, in windows of their own), notes |
+| `drawing` (158) | 2D drawings of the design: sheets, views, dimensions, notes, centre marks and lines, balloons, parts lists, revisions, GD&T, symbols (see "Drawings") |
+| `file` (36), `doc` (5), `document` (10), `library` (3), `pointcloud` (6), `scan` (1), `mesh` (3) | save, package, export (STEP, meshes, GLB, OpenUSD, Rhino, URDF, MJCF, SDF), insert (Gerber too); recovery; open designs in tabs; point clouds; mesh conversion, reduction and sections |
+| `view` (61), `select` (11), `named_selection` (6), `edit` (5), `settings` (7) | view tools, selection (loops, boundaries, saved sets), undo, checkpoints, setting profiles |
+| `panel` (25), `layout` (6), `tab` (31), `plugin` (15) | the window's panels and layouts, tabs (views of a design side by side, in windows of their own), plugins |
 
 Control methods beyond commands (`ui.*`): grep `craft.py solidcraft docs` for `| \`ui.`.
 
-## Drawings (0.49.1, tested live and headless)
+## Drawings (0.60.1, tested live and headless)
 
 A drawing lives inside the design file and follows the model. Views, dimensions and notes are addressed by the ids the replies give.
 
@@ -138,7 +147,7 @@ sheet = c.run("drawing.inspect")["sheets"][0]                          # views: 
 top = next(v["id"] for v in sheet["views"] if v["label"] == "Above Front")
 c.run("drawing.dimension.from_model", {"view": top})                   # → added, and skipped with a reason each
 c.run("drawing.note.add", {"anchor": {"sheet": sheet["id"]}, "at": [60, 270], "content": "Deburr all edges"})   # paper mm from lower left; the text starts there (align: centre, right)
-c.run("drawing.export", {"sheet": sheet["id"], "format": "png", "path": "plate.png", "dpi": 100})   # or svg (the default), pdf, dxf; read the image
+c.run("drawing.export", {"sheet": sheet["id"], "format": "png", "path": "/abs/plate.png", "dpi": 100})   # or svg (the default), pdf, dxf; read the image
 c.run("drawing.check")                                                 # findings: lost references, empty title block fields, features no dimension covers
 c.run("drawing.close")                                                 # back to the model; model commands wait while a drawing is open
 ```
@@ -155,6 +164,13 @@ c.run("drawing.close")                                                 # back to
   `place {at}` and look at the export. A section's parent shows no cutting line yet.
 - `drawing.center_line.add {view, a, b}` takes corners the way `drawing.dimension.add` does (`{"centre": [x, y, z]}` for a hole's centre, or a
   vertex), not any point ("no corner at …"); `drawing.center_mark.add` takes a circle or arc `edge`.
+- A relative `path` in a command lands in the folder the app was started from, not beside the design: give absolute paths (`c.save`,
+  `c.export` and `c.render` already do).
+- GD&T: `drawing.gdt.datum.add` and `drawing.gdt.frame.add {view, controls: {edge: [x, y, z]}, at, characteristic, tolerance_mm, datums}`;
+  `drawing.dimension.add {…, tolerance: {fit: "H7"}}`; `drawing.auto_center_mark.set {view, enabled}`; `drawing.hole_callout {feature}` gives
+  the text of a Hole feature's callout; `drawing.symbol.define` then `.place` for your own symbols (tested, 0.60.1).
+- `drawing.save_file {path: "x.scdwg"}` moves the drawing out of the design into a file of its own: `solidcraft-cli check design.sc` then
+  finds no drawing, and refuses the `.scdwg` (0.60.1). `drawing.open_file` brings it back.
 - `drawing.template.save` refuses a drawing with any note or sketch on a view, and a template holding a sheet note makes `drawing.create`
   from it refuse: save templates from a drawing with only its sheets and title block. Text typed over title-block fields isn't kept (0.49.1).
 
@@ -168,15 +184,19 @@ solidcraft-cli commands                                         # the catalogue,
 solidcraft-cli check part.sc                                    # Check Drawing on each drawing in the design; exit code 1 when it finds anything
 ```
 
-All tested. `run --in design.sc` applies a script to an existing design, which suits batch variants; drawing commands work in a script too
-(`drawing.create`, then `drawing.export` with a `path`). `script` turns a design's history back into a script (designs with components too, from 0.45.0).
+All tested (0.60.1). `run --in design.sc` applies a script to an existing design, which suits batch variants; drawing commands work in a script too
+(`drawing.create`, then `drawing.export` with `sheet: "Sheet 1"` and a `path`: without `sheet` it is refused, 0.60.1). Also tested: `exec [--in F]
+[--save F] COMMAND 'JSON'` (one command), `commands FILTER` and `commands --id COMMAND` (its JSON Schemas), `--param NAME=EXPR` and `--params-file`
+on `run`, `eval` and `snapshot` (later picks in the script stay where they were written, so a moved edge can fail them), `snapshot --section z=4
+--transparent --body NAME:color=#rrggbb`, `render` (path-traced; `--samples` needs `--progressive`), `textconv` (a design as text for git diff),
+`export-snapshot` (meshes with named faces for analysis tools). `script` turns a design's history back into a script (designs with components too, from 0.45.0).
 `--param`, `--timings` and `--allow-errors` are in the modeling reference and `solidcraft-reporting`.
 
 **Step by step, for batch work:** `run` stops the whole script at the first failure. To check each step and react (retry another way, fall back to
 an import), drive `solidcraft-cli mcp --headless --allow-any-path` instead: an MCP server on stdio whose `execute` tool runs one command and replies,
 with `batch`, `measure`, `inspect_design`, `undo`, `open`, `save`, `export` and `new_design` alongside. From 0.56 `tools/list` shows only the core
-tools (`find_commands`, `call_command`, `batch`, `measure`, `inspect_design`, `body_topology`, `pending`, `skill_reference`); the others still
-answer by name (`--all-tools` lists them), and `call_command {id, params}` is `execute {command, params}` under its new name. There is no
+tools (`find_commands`, `call_command`, `batch`, `measure`, `inspect_design`, `body_topology`, `screenshot`, `pending`, `skill_reference`); the
+others still answer by name (`--all-tools` lists all 35; `check_parameters {set}` tries parameter values and puts the design back), and `call_command {id, params}` is `execute {command, params}` under its new name. There is no
 `file.open` command: open a design with the `open` tool. `--http 127.0.0.1:PORT` serves one warm session to several local clients.
 `apps/solidcraft/headless.py` wraps the stdio server, with a time limit on every call:
 
@@ -194,7 +214,7 @@ process's memory rather than capping it low.
 
 ## Teaching fundamentals
 
-Workspaces and tabs along the top (Model, Surface, Assemble, Insert, Inspect, Manage, View, Sheet Metal, Weldments); Browser on the left; History bar at the bottom. Sketch on a plane,
+Workspaces and tabs along the top (Model, Surface, Assemble, Insert, Inspect, Annotate, Manage, View, Sheet Metal, Weldments); Browser on the left; History bar at the bottom. Sketch on a plane,
 constrain and dimension until it's fully defined, finish, then make a feature from its profile. Double-click a History item to edit it. Press S for command search. `craft.py solidcraft how WORDS` gives the ribbon location and shortcut of anything.
 
 ## Checking what you built or imported
@@ -204,15 +224,15 @@ open, measure after anything you didn't draw yourself, and compare with the sour
 `face_types`, e.g. `{"plane": 10, "cylinder": 3}`). `inspect.measure` (a command,
 so the same headless and live) gives every body in world placement, those in placed components included; `inspect_design` lists only the design's
 own bodies, so it misses an assembly's parts. `joint.list` gives the joints and any conflicts. To check a saved design rather than its cached result,
-run `timeline.compute_all` after opening it. In version 0.49.1 these needed checking:
+run `timeline.compute_all` after opening it. In version 0.60.1 these needed checking:
 
 - **Designs saved by earlier versions:** after `timeline.compute_all`, some fillets and chamfers fail with "the reference `…` no longer exists as it
   was picked; reselect it", and the body comes back without them (a filleted cap measured as the plain cylinder). The cached result looks right
   until recomputed. Read each timeline entry's `error` (`inspect_design` → `timeline`), then re-pick: `timeline.inspect {feature}` lists the
   world points it holds, and `timeline.edit {feature, set: {"edges": [those points]}}` resolved them again, restoring the volume.
-- **STEP from Open CASCADE** (FreeCAD and others): helical B-spline solids (threads, springs) can arrive as an open body (`closed: false`).
-  The reply of `file.insert_step` has no warning. Exporting the shape as NURBS first (FreeCAD: `shape.toNurbs().exportStep(…)`) imported
-  cleanly; or import threads as a mesh. Toroidal fillet faces, wrong in 0.43.0, now import with the right volume.
+- **STEP from Open CASCADE** (FreeCAD and others): the helical thread that came in open up to 0.49.1 imports closed in 0.60.1, as toroidal
+  fillets do. Still check `closed`: the reply's `surface_bodies` names any body that came in as an open surface, and why.
+  `file.insert_step {split_to_files: true, split_folder}` writes each part of a STEP assembly as its own `.sc` and links them (tested).
 - **Body names** of a STEP import come from its header ("Open CASCADE STEP translator 7.8 1"): pass `name`, or rename after.
 - **Linked designs:** `component.insert_design` refuses a design holding only meshes ("no solid bodies to link"; insert the mesh instead).
   Linked bodies now keep their volume (0.30.1 lost a third of one), but one can still come in open although its own design measures closed
@@ -220,15 +240,16 @@ run `timeline.compute_all` after opening it. In version 0.49.1 these needed chec
   `warnings` say why ("left out: face #…"). Check `closed` with `inspect.measure` after linking; insert that body as STEP instead when it fails.
 - **Mesh bodies** can be moved, measured and exported, not used in booleans or features. `mesh.convert {body}` rebuilds a closed mesh of constant
   section (prisms, cylinders) as a solid with planar and cylindrical faces, which can: an STL cylinder came back closed, within 0.02% of its volume.
+  `method: "reconstruct"` fits planes, cylinders, cones, spheres and tori to any mesh: a cylinder with a blind hole came back exact (0.60.1).
   A design holding an 8M-triangle mesh saves (0.45.0 refused 6.9M).
 - **Kernel refusals and hangs:** the booleans, fillets (curved and smooth edges included), holes, combines and extrude cuts that failed or hung
   in earlier versions now match FreeCAD, and in 0.58 shells of lofted bodies work too (0.49.1: "the offset is refused … no certified bound"). Modelling
-  calls no longer hang (0.49.1), but an STL export at a fine chord gave no answer in 400 s on one body (0.50.0, see Pitfalls), and there is
-  still no cancel: headless, give each call a time limit (above); live, `ui.inspect` shows `busy`.
+  calls no longer hang (0.60.1 probes), but an STL export at a fine chord gave no answer in 400 s on one body (0.50.0, see Pitfalls).
+  Headless nothing can be cancelled: give each call a time limit (above). Live, see "A call over 60 s" in Pitfalls.
 
 These change from release to release: test before working around them, and drop a workaround once it is no longer needed.
 
-## Linked designs and shared folders (tested on 1,079 designs in 0.56; unchanged in 0.58)
+## Linked designs and shared folders (tested on 1,079 designs in 0.56; links, locks and packaging again in 0.60.1)
 
 An assembly keeps each linked design as a path relative to itself, plus a copy of its bodies, so a folder of designs can move as a whole.
 Inserting and placing linked designs is in `solidcraft-mechanisms`; saving without their bodies (`linked_bodies: false`) in `solidcraft-checking`.
@@ -241,6 +262,11 @@ Inserting and placing linked designs is in `solidcraft-mechanisms`; saving witho
   placements and joints are kept) and save; check `found` again after.
 - A link whose file is gone (an imported STEP from a temporary folder) still shows its bodies, but as a missing link in every session:
   `component.break_link {component}` makes them the design's own. On a `.sc` it brings the design's history in.
+- `component.insert_design {path, parameters: {"len": "50 mm"}}` builds a linked part at other values of its own parameters, and
+  `component.set_link_parameters` changes them later (a 30 mm bar came in at 50, then 80). `component.save_part {component}` turns a local
+  component into a `.scprt` file and a link to it; `component.split_all {folder}` does every one (the folder must exist).
+  `file.package {path}` saves the design with everything it links as one file to send; `inspect.where_used {path, root}` lists the designs
+  that link a file (all tested, 0.60.1).
 - An open design leaves `.~<name>.sc.lock` beside it. In a shared folder (OneDrive, a network drive), `file.locks {folder}` says whose it is
   and whether it is live; don't save over a design someone has open.
 
@@ -249,7 +275,7 @@ Inserting and placing linked designs is in `solidcraft-mechanisms`; saving witho
 - **A covered window draws no frames:** `ui.screenshot` fails and clicks wait. `ui.render` still works: it shows the model in the window's theme, and `ui.set {"dark": false}` gives a light background for print.
 - **Status messages** can report old errors; read `ui.inspect` → `dialog.error` and the reply of your own call, not only the status line.
 - **Long sessions:** once about 32 designs have been opened in one run of the app (closed ones count), `panel.*` and `layout.get/reset` refuse with
-  `collection_limit: retained document owner cap`. Modelling commands still work. Restarting the app clears it (0.45.0, 0.49.1).
+  `collection_limit: retained document owner cap`. Modelling commands still work. Restarting the app clears it (0.45.0 to 0.60.1).
 - **Quitting:** `craft.py solidcraft call app.quit` (a control method: `run app.quit` is refused as an unknown command, 0.58).
 - **`app.quit {force: true}` with unsaved changes leaves a recovery entry,** which prompts at the next start. Save first, or clear your own with `doc.recovery_list` and `doc.recovery_discard {id}`.
 - **`--isolated`** still writes token, session and recovery files to the real SolidCraft folder.
@@ -266,7 +292,8 @@ Inserting and placing linked designs is in `solidcraft-mechanisms`; saving witho
 - **`solid.combine` intersect or cut that leaves disconnected pieces** makes each a body of its own (`touching` only applies
   to join): the target keeps one piece in `changed_bodies` and the rest arrive in `created_bodies`. Half a helical thread,
   cut by a plane through its axis, came back as 10 bodies; reading only the target lost 88% of it.
-- **3D sketch commands** (`sketch.line3d`, 3D dimensions) need `sketch.options {sketch_3d: true}` on the sketch first.
+- **3D sketch commands** (`sketch.line3d`, 3D dimensions) need `sketch.options {sketch_3d: true}` on the sketch first, or start with
+  `sketch.create3d`; their replies list the new curves under `created.wires`, not `created.curves`.
 - **Projecting from one copy of a repeated part:** `sketch.project {refs: [{edge: [x, y, z], path: [occurrence ids], body: "Body1"}]}`;
   `path` without `body` is refused ("no body `` at that placement"). After moving parts, `sketch.update_references {capture: true}`.
 - **Linked bodies (0.49.1):** a design saved with `linked_bodies: false` keeps saving that way, and the live app's `doc.open` without
@@ -286,4 +313,21 @@ Inserting and placing linked designs is in `solidcraft-mechanisms`; saving witho
 - **`canvas.insert` / `canvas.decal`** take only `path` (`data` is refused); `solidcraft-cli snapshot` draws neither.
 - **`mesh.reduce`** stops well short of small targets on prismatic meshes and says so in `warning`.
 - **Units:** a bare number is in the design's units for feature sizes (mm by default; in an inch design `distance: 1` is 25.4 mm), and in
-  millimetres for sketch coordinates and world points (0.58). Say `"2 in"` when you mean it.
+  millimetres for sketch coordinates and world points (0.60.1). Say `"2 in"` when you mean it.
+- **A call over 60 s** (a 150-tooth helical `gear.insert` took 65 s) comes back as an error, `timeout: … is still running in the app and will
+  still apply`. It has not failed: don't send it again. Other calls on that connection are refused as `busy` until it ends;
+  `control.pending` gives its result, and `control.running` (which answers at once, from any connection) shows what the app is doing.
+  `control.cancel` exists, but a modelling command runs on the window thread by default and answers "cannot be cancelled" (0.60.1).
+- **`weld.create` without usable `picks` still makes a weld,** which `weld.status` then reports as `failed`. The picks aren't documented: a fillet
+  takes `picks: {"line": [{"face": [x, y, z], "body": "Wall", "index": i}, {"face": […], "body": "Base", "index": j}]}`, the two faces of
+  the corner, with `index` as `select.set` + `ui.selection` give it. A built weld adds a body (`W1 bead`) to `inspect.measure` (0.60.1).
+- **`solid.finger_joint`** replies as a success with a `warning` and no change unless the two plates overlap at the corner; **`solid.tab_slot`**
+  refuses a tab plate whose ends are flush with the slot plate's edges ("a section that does not close"): stop it short of them (0.60.1).
+- **`markup.*`** keeps its notes in `<design>.sc.markups.json` and a `.markups` folder beside the design, not in it: these files appear in
+  the person's folder (0.60.1).
+- **Model GD&T (`annotation.*`)** isn't drawn by `c.render` (0.60.1): read it back with `annotation.list`.
+- **While a Form is being edited** (`form.prototype.create` or `form.edit`, until `commit` or `close`), `edit.undo` steps through the Form's own
+  history and answers "no Forms history in that direction" at its start.
+- **`file.verify_export`** matched a STEP stamped from a part (`file.export_step {stamp: true}`), but said `changed` for one stamped from a
+  just-saved assembly of linked designs (0.60.1).
+- **`gear.edit`** rebuilds the gear's body under a new name (`Body1` became `Body2`).
