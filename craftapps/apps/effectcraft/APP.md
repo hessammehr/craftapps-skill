@@ -144,7 +144,7 @@ open layers. `ui.viewer.hit` and `ui.timeline.locate {layer, time?}` map the oth
 | `view` (78), `window` (9), `playback` (6) | viewer zoom, resolution, guides, channels, snapshots, colour management; panels and workspaces; previews |
 | `essential` (22), `templates` (5), `scriptui` (9), `script` (4) | Essential Graphics and Motion Graphics templates; After Effects scripts and ScriptUI panels |
 
-**Scripts that ask for files** (tested 0.25.1): when a script calls `File.openDialog` / `saveDialog` / `Folder.selectDialog`, `script.run`
+**Scripts that ask for files** (tested 0.26.0): when a script calls `File.openDialog` / `saveDialog` / `Folder.selectDialog`, `script.run`
 (or the `scriptui.click` that triggered it) returns `waiting: true`; `scriptui.fileDialogs` lists the waiting dialogs and
 `scriptui.fileDialog {id, paths}` answers one (`null` = Cancel), its reply carrying the script's result. Scripts read only inside the saved
 project's folder and write nothing unless `prefs.set {key: "scripting.allowScriptsWriteFiles", value: true}`: ask before turning that on.
@@ -166,10 +166,15 @@ effectcraft-cli render main.ecproj --comp Main --out main.mp4             # the 
 effectcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, in-process: no window
 effectcraft-cli script build.jsx --save-as main.ecproj                    # After Effects scripts; starts empty, prints writeLn output; refused under mcp roots
 effectcraft-cli replay repro.jsonl --json                                 # replays a `journal.export {path}` script; exit 1 at a failed step
+effectcraft-cli render-frame --template lt.ectemplate --values v.json --out f.png   # one instance of an `essential.exportTemplate` file; also `render`
 ```
 
 All tested on 0.26.0: frames and a 48-frame H.264 render checked, `set` moved the layer as expected, `script` built a keyed comp, a
-session's `journal.export` replayed. Each run opens the **demo project** unless given a project or `--empty` (`mcp` starts empty).
+session's `journal.export` replayed, a template rendered with `{"title": "John Smith", "Fade": 50}` (control names, case ignored; an
+unknown name fails before rendering and lists the controls), and `render` flags for HEVC, AV1, WebM, ProRes 4444, EXR and image sequences
+checked with ffprobe and file headers. **`render --keyint N` is ignored in 0.26.0** (HEVC and AV1 came out with one keyframe, the same bytes
+as without it): use `run … renderQueue.add '{"comp", "output", "format", "keyframeInterval": N}' renderQueue.render '{"wait": true}'`,
+which keyed every N frames. Each run opens the **demo project** unless given a project or `--empty` (`mcp` starts empty).
 Headless renders use little memory, but keep the VR caveat under Pitfalls in mind there too. `--bridge PORT` (and `mcp --bridge`) drive a
 running app instead: don't use it on the person's app without asking.
 
@@ -209,8 +214,8 @@ indicator and change the value to add keyframes; F9 is Easy Ease. Effects come f
 - **Never play** (`playback.*`, `ui.playback`, `playback.scrubAudio`) in an automated run, and don't run `roto.model.select`,
   `face.model.select` or `contentFill.*` casually: they may download models or write generated footage next to the project.
 - **Quitting:** the control method `app.quit` shows Save / Don't Save / Cancel (`dialog.unsaved.*`) for a modified project unless
-  `{"force": true}`; `ui.click {id: "dialog.unsaved.dontSave"}` then quits (tested). In a fresh instance whose window had never been
-  used, `dialog` named `UnsavedChanges` with no element ids: `dialog cancel`, then `app.quit {"force": true}` (tested on 0.25.1).
+  `{"force": true}`; `ui.click {id: "dialog.unsaved.dontSave"}` then quits (tested 0.26.0, in a fresh instance whose window had never been
+  used too). In 0.25.1 that fresh-window dialog had no element ids: if `dialog` lists none, `dialog cancel`, then `app.quit {"force": true}`.
 - **Memory: `comp.vr.createEnvironment` can run away.** Called with no params after a long session of edits (a command sweep over a
   project with footage, a stuck dialog open), it took the app from 1.5 GB to 51 GB in about 10 s, and to ~65 GB the first time, which
   ran a 16 GB Mac out of memory (0.24.1). Alone on a fresh comp it used 0.2–1.5 GB, so the trigger isn't pinned down; in 0.25.1, alone
