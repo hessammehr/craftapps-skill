@@ -21,8 +21,20 @@ def history_len(c):
     return c.call("document.inspect").get("undo", 0)
 
 
-def open(c, path):  # noqa: A001
-    return c.call("ui.file", {"path": path})  # a background open: poll status until not busy
+def open(c, path, wait=120):  # noqa: A001
+    """Open a design and wait until it is the active one: ui.file answers {"busy": true} at once and loads in the
+    background, so a command sent straight after it would still land in the design that was active before."""
+    import time
+
+    r = c.call("ui.file", {"path": path})
+    end = time.time() + wait
+    while time.time() < end:
+        u = c.call("ui.inspect")
+        if not (u.get("file_busy") or u.get("file_picker_busy")):
+            d = c.call("document.inspect")  # a path that was not opened leaves the earlier design here: compare
+            return {**(r if isinstance(r, dict) else {}), "busy": False, "document": d.get("name"), "path": d.get("path")}
+        time.sleep(0.05)
+    return r
 
 
 def save(c, path, **kw):

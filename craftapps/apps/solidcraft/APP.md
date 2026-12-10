@@ -88,7 +88,15 @@ New kinds of work, each tested once in 0.60.1 (`craft.py solidcraft find` gives 
 `form.prototype.commit`; `form.edit` reopens one); standard parts as components (`gear.insert`, `pulley.insert`, `shaft_spline.insert`,
 `parts.insert {auto_length}` in a hole); plate joinery (`solid.finger_joint`, `solid.tab_slot`, `solid.dogbone`); welds (`weld.*`) and cables
 (`route.create` → `route.body`); model GD&T (`annotation.*`) and review notes (`markup.*`); manufacturing checks (`inspect.holes`,
-`inspect.machinability`, `inspect.thickness`, `inspect.overhang.report`, `inspect.tolerance_stack`); `surface.midsurface` of a thin-walled body.
+`inspect.machinability`, `inspect.thickness`, `inspect.overhang.report`, `inspect.tolerance_stack`); `surface.midsurface` of a thin-walled body;
+a feature's result straight into a component of its own (`operation: "new_component"`) and the cut-away material kept as a body
+(`keep_removed: true`) on extrude, revolve, sweep, pipe, coil and the primitives; `solid.extrude {to_next: true}`; irregular or drawn cut-out
+fields (`solid.cell_grid {shape: "voronoi"}`, or `"sketch"` with `cell_sketch`, `pitch_x`, `pitch_y`); a tilted scan laid flat
+(`scan.align {cloud, plane: {points}, direction, origin}`); a KiCad board as a linked component (`file.insert_gerber {set: "x.kicad_pcb"}`: the
+board goes in `set`, `path` and `outline` are refused); weldment end plates (`frame.end_plate {faces: [{face, body, index}]}`, the point and
+index of the member's end face from `model.faces`: a point in a tube's hollow is refused as "the selected planar face no longer exists") and
+`frame.trim {to: [{point | line | surface | body}]}`; a sheet-metal corner closed (`sheet.corner_join {covering, covered}`, each the edge
+between a flange's inner bend face and its inner wall, named `F3:bend.inner:…|F3:top:…` in `model.edges`).
 
 ## Driving the GUI
 
@@ -171,8 +179,14 @@ c.run("drawing.close")                                                 # back to
   the text of a Hole feature's callout; `drawing.symbol.define` then `.place` for your own symbols (tested, 0.60.1).
 - `drawing.save_file {path: "x.scdwg"}` moves the drawing out of the design into a file of its own: `solidcraft-cli check design.sc` then
   finds no drawing, and refuses the `.scdwg` (0.60.1). `drawing.open_file` brings it back.
-- `drawing.template.save` refuses a drawing with any note or sketch on a view, and a template holding a sheet note makes `drawing.create`
-  from it refuse: save templates from a drawing with only its sheets and title block. Text typed over title-block fields isn't kept (0.49.1).
+- `drawing.template.save {path}` writes a `.scdwgt` (a `.scdwg` or `.json` path gets one beside it: see `renamed_from`). It takes a drawing
+  with views, dimensions and notes on them, leaves those out and keeps sheet notes; `drawing.create {template: path}` works from one that
+  holds a sheet note (0.60.1; 0.49.1 refused both).
+- Also tested (0.60.1): other positions of a mechanism over a view in phantom lines (`drawing.view.base` or `.edit {pose, overlays}`, each as
+  `[{joint, values}]`); bodies left out of a view (`hide_bodies: [{path, body}]`, or `shows: "design"` for what the browser shows);
+  `drawing.view.break`; dimetric and trimetric pictorial views (`drawing.view.projected {side: "below_right", axonometry}`); balloons and notes
+  whose leader ends where it was picked (`at_edge: "picked"`). `drawing.view.base` at a `position_mm` near the sheet's edge is refused
+  until it gets a `scale`. `drawing.symbol.delete` of a placed symbol needs `placements: "delete"`.
 
 ## Headless
 
@@ -197,7 +211,7 @@ an import), drive `solidcraft-cli mcp --headless --allow-any-path` instead: an M
 with `batch`, `measure`, `inspect_design`, `undo`, `open`, `save`, `export` and `new_design` alongside. From 0.56 `tools/list` shows only the core
 tools (`find_commands`, `call_command`, `batch`, `measure`, `inspect_design`, `body_topology`, `screenshot`, `pending`, `skill_reference`); the
 others still answer by name (`--all-tools` lists all 35; `check_parameters {set}` tries parameter values and puts the design back), and `call_command {id, params}` is `execute {command, params}` under its new name. There is no
-`file.open` command: open a design with the `open` tool. `--http 127.0.0.1:PORT` serves one warm session to several local clients.
+`file.open` command: open a design with the `open` tool. `--http 127.0.0.1:PORT --http-info-file F` serves one warm session to several local clients (tested: F gets `{url, token, pid}`, each request needs `Authorization: Bearer <token>`, and a second client measured the first one's body).
 `apps/solidcraft/headless.py` wraps the stdio server, with a time limit on every call:
 
 ```python
@@ -256,12 +270,16 @@ Inserting and placing linked designs is in `solidcraft-mechanisms`; saving witho
 
 - `component.links` lists the links with `file` (resolved), `found`, and `state` and `reason` when one can't be reached (`missing`,
   `unreadable`, `not_allowed`).
-- **Moving or renaming a linked design breaks the designs that link to it.** `file.move` moves the file but leaves them broken (its
+- **Moving or renaming a linked design breaks the designs that link to it.** `file.move` (refused while a design that links the file is
+  open: run it from another design) moves the file but leaves them broken (its
   `warnings` name those in nearby folders); `file.copy` copies a design and rebases its links to keep pointing at the originals. To
   rearrange a folder, copy the parts, then open each assembly, `component.relink {component, path}` each link to its new place (bodies,
   placements and joints are kept) and save; check `found` again after.
 - A link whose file is gone (an imported STEP from a temporary folder) still shows its bodies, but as a missing link in every session:
-  `component.break_link {component}` makes them the design's own. On a `.sc` it brings the design's history in.
+  `component.break_link {component}` makes them the design's own. On a `.sc` it brings the design's history and parameters in (`w`
+  arrives as `w_2` when the assembly has a `w`), but read the reply: a design with a sketch point placed by a parameter expression
+  (`p1: ["len", 5]`) came in as bodies only, `history: false` with "unknown parameter `len`" in `warnings` (0.60.1).
+- `component.relink {component, path, parameters: {"len": "80 mm"}}` sets the link's parameters as it relinks (tested; the joint stayed).
 - `component.insert_design {path, parameters: {"len": "50 mm"}}` builds a linked part at other values of its own parameters, and
   `component.set_link_parameters` changes them later (a 30 mm bar came in at 50, then 80). `component.save_part {component}` turns a local
   component into a `.scprt` file and a link to it; `component.split_all {folder}` does every one (the folder must exist).
@@ -276,7 +294,7 @@ Inserting and placing linked designs is in `solidcraft-mechanisms`; saving witho
 - **Status messages** can report old errors; read `ui.inspect` → `dialog.error` and the reply of your own call, not only the status line.
 - **Long sessions:** once about 32 designs have been opened in one run of the app (closed ones count), `panel.*` and `layout.get/reset` refuse with
   `collection_limit: retained document owner cap`. Modelling commands still work. Restarting the app clears it (0.45.0 to 0.60.1).
-- **Quitting:** `craft.py solidcraft call app.quit` (a control method: `run app.quit` is refused as an unknown command, 0.58).
+- **Quitting:** `craft.py solidcraft call app.quit` (a control method: `run app.quit` is refused as an unknown command, 0.60.1).
 - **`app.quit {force: true}` with unsaved changes leaves a recovery entry,** which prompts at the next start. Save first, or clear your own with `doc.recovery_list` and `doc.recovery_discard {id}`.
 - **`--isolated`** still writes token, session and recovery files to the real SolidCraft folder.
 - **`save` over an existing file** leaves the previous version beside it as `.sc.bak`. Delete your own in batch work; they add up.
@@ -331,3 +349,27 @@ Inserting and placing linked designs is in `solidcraft-mechanisms`; saving witho
 - **`file.verify_export`** matched a STEP stamped from a part (`file.export_step {stamp: true}`), but said `changed` for one stamped from a
   just-saved assembly of linked designs (0.60.1).
 - **`gear.edit`** rebuilds the gear's body under a new name (`Body1` became `Body2`).
+- **A misspelt or unknown key is ignored without a word** (`solid.box {bogus: 1}` builds; `sketch.text {spacing}` for `letter_spacing` is
+  dropped), live and headless. To have it refused: `c.call("engine.execute", {"command": …, "params": …, "param_check": "strict"})`
+  (`engine.batch` too), `solidcraft-cli run` or `mcp --param-check strict`; `"warn"` runs it and lists `param_warnings` (0.60.1).
+- **Opening a design is a background job:** `ui.file` answers `{"busy": true}` at once and the next command still lands in the design that
+  was active. `c.open` waits and returns the `document` and `path` now active: compare the path, since a file that can't be opened
+  leaves the earlier design there without an error.
+- **Picks:** a face given with `body` needs `index` too ("an exact face pick requires both body and index"): give the point alone, or all
+  three from `model.faces`. `form.surface {face}`, `form.pipe {edges}` and `form.prototype.match {face}` take those indices, not points;
+  `solid.split_body {sketch}` takes the sketch's id, not its name; `parts.seats {picks}` takes selection items (`select.set`, then
+  `ui.selection`).
+- **`file.import_cache_clear` empties the real `SolidCraft/imports` cache** (526 entries here), from an isolated instance too.
+- **`sketch.equation_curve`:** a plain number inside `sin()`, `cos()` and `tan()` is degrees from 0.60.1 (`10 * cos(t)` over 0…90 is a quarter
+  circle); write `t rad` for radians, as 0.49.1 read it. Curves saved earlier keep radians.
+- **`surface.morph`** at its default 0.01 mm tolerance refused a 3 mm plate bent over an 8 mm arc ("fit exceeded sample budget"); `tolerance:
+  "0.1 mm"` built it, and 0.5 mm was refused another way. **`surface.loft.handles`** gives connector points as `{curve, fraction}`:
+  `surface.loft {connectors}` wants `{curve, at}` (0.60.1).
+- **Forms:** after `form.prototype.refine` or `.insert_edge`, `commit` at the default tolerance can fail with "Try a CAD fit tolerance of at
+  least 0.0214 mm": pass `tolerance`. `.unweld` needs a closed all-quad cage and a ring of edges; the piece it splits off is a part with
+  its own numbering (`.weld {other: {kind: "draft", part}, first_edge, second_edge: [0, 1]}` joined it back). `.transform {matrix}` is four
+  columns of four (0.60.1).
+- **`pointcloud.list` → `bounds`** after `scan.align` is the old box turned, not the points' own extent (a plane laid flat still showed
+  ±19 mm in z): check with `view.pick {rays, clouds: true}`.
+- **`solidcraft-cli run`:** a relative `path` inside a script's commands lands in the caller's folder; `--script-relative` puts it beside the
+  script. `--allow-errors` writes despite a failed timeline feature, never past a failed script step (0.60.1).
