@@ -221,8 +221,9 @@ class Craft:
         if kind in ("auth_request", "control_file"):
             self._exchange({"id": "auth", "method": "auth", "params": {"token": self._token()}}, check=True)
             self._authed = True
-        elif kind == "key_file":  # the key goes top level on the auth request
-            self._exchange({"id": "auth", "method": "auth", "key": self._token()}, check=True)
+        elif kind == "key_file":  # WordCraft: params.token from 0.21 (0.18 read a top-level key, which 0.21 ignores)
+            k = self._token()
+            self._exchange({"id": "auth", "method": "auth", "key": k, "params": {"token": k}}, check=True)
             self._authed = True
 
     def close(self):

@@ -14,10 +14,10 @@ def state(c):
     u = c.call("ui.inspect")
     docs = u.get("documents") or []
     active = next((d for d in docs if d.get("active")), None)
-    dlg = u.get("dialog")
+    dlg = (_dialogs(u) or [None])[-1]
     out = {"document": active and (active.get("path") or active.get("title")), "dirty": u.get("dirty"),
            "documents": [d.get("path") or d.get("title") for d in docs], "tool": _tool(u),
-           "selection": [], "dialog": (dlg.get("dialog") or "open") if isinstance(dlg, dict) else dlg,
+           "selection": [], "dialog": (dlg.get("key") or dlg.get("dialog") or "open") if isinstance(dlg, dict) else dlg,
            "busy": None, "revision": None, "backstage": (u.get("ui") or {}).get("backstage")}
     if active:
         sel = (c.call("document.inspect").get("selection") or {})
@@ -87,18 +87,24 @@ def tree(c, max_depth=99):
         print("selection:", repr(sel["text"][:80]))
 
 
+def _dialogs(u):
+    """Open dialogs, the top one last. 0.21: `dialogs` [{id, key, parent, fields}]; 0.18 had one `dialog`."""
+    return u.get("dialogs") or ([u["dialog"]] if u.get("dialog") else [])
+
+
 def dialog_info(c):
-    return c.call("ui.inspect").get("dialog")
+    d = _dialogs(c.call("ui.inspect"))
+    return d[-1] if d else None
 
 
 def dialog_set(c, fields):
-    raise RuntimeError("WordCraft has no method to set dialog fields: run the dialog's command with params instead "
-                       "(Font dialog → format.set {props}, Paragraph → para.set {props}), or type into it with ui.click/ui.text")
+    """`fields`: {field: value} of the top dialog, all or none (names from `dialog`'s `fields`)."""
+    return c.call("ui.dialog.set", {"dialog": "top", "fields": [{"field": k, "value": v} for k, v in fields.items()]})
 
 
 def dialog_ok(c):
-    return c.call("ui.key", {"key": "Enter"})
+    return c.call("ui.dialog.confirm", {"dialog": "top"})
 
 
 def dialog_cancel(c):
-    return c.call("ui.key", {"key": "Escape"})
+    return c.call("ui.dialog.cancel", {"dialog": "top"})
