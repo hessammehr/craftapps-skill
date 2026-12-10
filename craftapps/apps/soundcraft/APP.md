@@ -12,8 +12,8 @@ movie audio. Use Pro Tools' vocabulary with the person. Read `SKILL.md` first; t
   session replaces the one on screen.
 - **Grouping:** no batch on the channel. `c.batch` and `c.seq` run steps one by one and undo them if one fails (tested). Every command is its own
   undo step; `engine.history` lists them.
-- **Surface:** `craft.py soundcraft families`. Sweep of 0.20.1: 553 commands, 417 run or refuse with a stated reason on a scratch session,
-  136 skipped (files, windows, playback, recording, devices), none hung. Commands never open dialogs; `ui.menu.invoke {path}` does.
+- **Surface:** `craft.py soundcraft families`. Sweep of 0.21.0: 558 commands, 417 run or refuse with a stated reason on a scratch session,
+  141 skipped (files, windows, playback, recording, devices), none hung. Commands never open dialogs; `ui.menu.invoke {path}` does.
 - **Isolation:** `SOUNDCRAFT_CONFIG_DIR` holds the settings, `Autosave/` and logs, so `launch --isolated` touches nothing of the person's.
 
 ## How a session works
@@ -28,7 +28,8 @@ audio|aux|master|midi|instrument|vca|folder, `format`, `volume_db`, `pan`, `mute
   `"timecode:00:00:10:00"`. Replies give samples: divide by `sample_rate`. Ranges are `start` + `end` (or `length`); left out, the edit selection.
 - **Clips** are ids, returned by `file.import_audio` (`imported: [{track, clip, source}]`) and listed per track.
 - **Routing:** `mix.new_bus {name}` makes a bus; `track.new {kind: "aux"}` + `track.input {input: bus}` makes its return; `mix.send {track,
-  bus, level_db}` feeds it. Plug-ins go in slots 0–9 (`a`–`j`) with `mix.insert {track, slot, plugin, params}`; `engine.plugins` lists the 30
+  bus, level_db}` feeds it. **Always give `level_db`:** from 0.21 a send made without it is silent (−144 dB; it was 0 dB), and
+  without `slot` each call adds another send instead of changing the first (tested on bounces). Plug-ins go in slots 0–9 (`a`–`j`) with `mix.insert {track, slot, plugin, params}`; `engine.plugins` lists the 30
   built-ins with their parameter ids (`eq_7band`, `compressor`, `plate_reverb`, `maximizer`…), and CLAP, VST3 and AU plug-ins load by `clap:`,
   `vst3:` or `au:` id.
 - **Automation** values are in the parameter's own unit (dB for volume): `automation.set_point {track, param: "volume", at, value}`, or
@@ -71,7 +72,17 @@ measured in 0.5 s windows: the bed fading in at −29 and −27 dB RMS, the duck
 phrases at −22 dB, then the fade-out. Measure a bounce with Python's `wave` module, or read the reply's `peak_db` and `lufs`.
 
 **Amending** (tested): `session.open {path}` (reply `missing` lists media it couldn't find), change it, then `c.save` to a new name
-(`Episode 12 v2.scraft`). Also tested: a reverb on a bus (`mix.new_bus`, an aux return with `plate_reverb` at `mix: 100`, `mix.send`),
+(`Episode 12 v2.scraft`).
+
+**AAF from a video editor** (0.21, tested with an AAF from FilmCraft, on a render and a bounce): `p = c.run("file.preview_aaf", {"path":
+aaf, "media_dir": folder})`, then `c.run("file.import_aaf", {"plan": p["plan"], "media_dir": folder, "selected": [0, 1]})` makes one new
+track per selected source track, clips in place with their handles, as one undo step. `media_dir` is the folder that holds the AAF's WAV
+files (matched by name), not a destination: the files are copied into `Audio Files/` at the next save. `selected` is required (indices
+from `p["tracks"]`). Only AAFs that link to **mono** WAVs work: a stereo source fails with "Physical channel selection / split stereo
+unsupported" (FilmCraft's `breakoutToMono` does not help: export mono sources) and embedded audio with "Embedded essence unsupported".
+Clip gain, fades, automation and plug-ins don't come across. `composition` could not be used (every value: "Choose exactly one composition by MobID: []"):
+leave it out. Headless, `run --cmd` can't pass the plan on: use the MCP server or the live app. In the GUI it is File > Import > Session
+Data…; `window.import_aaf {path, media_dir}` opens that window with both fields filled (its doc says `{}`), then click Analyze AAF and Import. Also tested: a reverb on a bus (`mix.new_bus`, an aux return with `plate_reverb` at `mix: 100`, `mix.send`),
 `audiosuite.process {process: "normalize", clips, params: {level: -1}}`, and `file.bounce_stems {dir}`, which writes `<session> - <track>.wav`
 for each audio track (no stem for aux returns).
 
@@ -90,26 +101,39 @@ Tested: New Tracks opened from the menu, the name field double-clicked, selected
 gesture's reply comes once the UI has applied it, so the next call sees the result. `ui.inspect` → `edit_layout` has the timeline rectangle and
 every track row's rectangle, for clicking on tracks and clips. Panels dock and float with `ui.dock` (see the protocol doc).
 
+- **`ui.drag` does not drag in 0.21.0** (tested with the Selector and Grabber on the timeline and on a Mix fader and pan knob, window in
+  front): it replies `{}` and acts as one click at the start point. There is no press/release method. Use commands instead
+  (`edit.select`, `edit.move_clips`, `mix.volume`, `automation.set_point`).
+- **Utility windows are not dialogs:** Preferences, Import Session Data (AAF) and the other `window.*` / `setup.*` windows cover the Edit
+  window in a shot while `dialog` stays null. `ui.inspect` → `ui.show_*` lists most of them; close with `ui.set {"show_preferences": false}`
+  or by clicking their Cancel or ×. Escape does not close the AAF window, and calling `window.import_aaf` again reopens it.
+- **Language:** `ui.language {language: "en"|"pt-BR"}` and `ui.sends_default {level: "-inf"|"0"}` take these parameters though their docs
+  say `{}`. In Portuguese the menu paths for `ui.menu.invoke`, command labels and dialog names stay English, but buttons move: take a new
+  shot before clicking. `ui.sends_default` sets the GUI preference only: `mix.send` without `level_db` stays silent either way (tested).
+
 ## Command families
 
 | Family | What |
 |---|---|
-| `session` (11), `file` (17) | new, open, save (as, copy, template), revert; import audio/MIDI/video/session data, bounce mix and stems, export MIDI, MusicXML, clips |
+| `session` (11), `file` (19), `video` (3) | new, open, save (as, copy, template), revert; import audio/MIDI/video/AAF/session data, bounce mix and stems, export MIDI, MusicXML, clips; `video.list` (movies, `file_found`) |
 | `track` (66) | new (audio, aux, master, MIDI, instrument, VCA, folder), rename, route, group, playlists, freeze, commit, bounce, presets |
 | `clip` (33), `edit` (94) | clip gain, loop, lock, rename, effects; selections, cut/copy/paste, separate, heal, trim, fades, strip silence, nudge, modes, tools |
 | `mix` (29), `automation` (10) | volume, pan, mute, solo, inserts, sends, busses, instruments, sampler; breakpoints, ranges, thin, coalesce |
 | `event` (35), `midi` (6) | tempo and meter maps, ramps, Beat Detective, time ops; MIDI notes, quantize, transpose, step input |
 | `audiosuite` (1), `markers` (6), `transport` (13) | offline processing; memory locations; play, stop, locate, record |
-| `view` (99), `window` (58), `options` (35), `setup` (20) | zoom, rulers, columns; windows and panels; preferences-like toggles; session, I/O, devices |
+| `view` (99), `window` (59), `options` (35), `setup` (20) | zoom, rulers, columns; windows and panels; preferences-like toggles; session, I/O, devices |
 
 `engine.history`, `engine.plugins`, `engine.commands {filter}` and `session.format_time {at, format}` help while scripting. Control methods
-beyond commands (`ui.click`, `ui.drag`, `ui.scroll`, `ui.zoom`, `ui.screenshot`, `ui.dock`): grep `craft.py soundcraft docs`.
+beyond commands (`ui.click`, `ui.scroll`, `ui.zoom`, `ui.screenshot`, `ui.dock`): grep `craft.py soundcraft docs`. Those online docs
+describe a later build than 0.21.0 (an agents channel, `mcp --headless`, `--when-closed`: none of them exist in 0.21.0), so check
+`soundcraft-cli <sub> --help` and the running app before relying on them.
 
 ## Headless
 
 `soundcraft-cli` ships separately on macOS (`soundcraft-cli-<ver>-macos-universal.zip` in the GitHub release), installed at
-`~/.local/bin/soundcraft-cli` by `update_craft_cli.py soundcraft`. No window and no audio device. Its catalogue is the app's minus the 70
-window-only commands (`window.*`, `ui.*`, `view.*` panels).
+`~/.local/bin/soundcraft-cli` by `update_craft_cli.py soundcraft`. No window and no audio device. Its catalogue is the app's minus the 73
+window-only commands (`window.*`, `ui.*`, two `view.*` panels, `app.quit`). **Built-in guides:** none beyond `--help` on each subcommand and
+the MCP server's `instructions` (no `skill` subcommand, no prompts; resources `soundcraft://session` and `soundcraft://commands`).
 
 ```bash
 soundcraft-cli run --demo --cmd 'mix.volume={"tracks":["Kick"],"db":-6}' --bounce out.wav --start 10 --end 16   # load, edit, bounce
@@ -120,15 +144,20 @@ soundcraft-cli commands --json; soundcraft-cli describe mix.volume         # the
 soundcraft-cli mcp --automation-read-root DIR --automation-write-root DIR  # MCP on stdio, confined to those folders
 ```
 
-All tested on 0.20.1 (bounces measured). Each `run`/`script` prints one JSON line per command, then the bounce's peak, true peak and LUFS.
+All tested on 0.21.0 (bounces measured). Each `run`/`script` prints one JSON line per command, then the bounce's peak, true peak and LUFS.
+A failing command stops the run before the bounce and save (`script --keep-going` carries on and still exits 1). `--save` replaces an
+existing file, but saving over the `--in` session (or `convert` onto its input) needs `--in-place`. `run --in S.scraft --inspect --compact`
+prints the session as JSON.
 - **Give the bounce both `--start` and `--end`.** Without `--start` it starts at the session's cursor (9.23 s in the demo), so `--end 6`
   alone gave a 3.2 s file of the wrong part. Without either, the whole session.
 - **MCP `bounce_mix {path, start, end}`: a bare number is samples**, so `start: 10` means sample 10. Pass time strings (`"0:10"`).
-- MCP tools: `new_session {template: "demo"}`, `open_session`, `execute {command, params}`, `batch {calls}`, `import_audio`, `bounce_mix`,
-  `save_session {path, replace}` (refuses to overwrite without `replace: true`), `inspect_session`. Reads and writes outside the roots are
-  refused ("automation path rejected").
+- MCP tools: `new_session {template: "demo"}`, `open_session`, `list_commands {filter}`, `execute {command, params}`, `batch {calls,
+  keep_going}` (stops at the first error and keeps what ran), `import_audio {path, track, at}`, `bounce_mix`, `save_session {path, replace}`
+  (refuses to overwrite without `replace: true`), `inspect_session`, `parity`. Reads and writes outside the roots are refused ("automation
+  path rejected"). `screenshot`, `ui_inspect`, `ui_set`, `menu_invoke`, `click`, `drag`, `key` answer only over `--connect`.
 
-`soundcraft-cli app --port P …` and `mcp --connect P` drive a running app: don't use them on the person's app without asking.
+`soundcraft-cli app --port P …` and `mcp --connect P` drive a running app (tested on an isolated instance; no token): don't use them on
+the person's app without asking. In 0.21.0 `mcp` without `--connect` is always headless.
 
 ## Teaching fundamentals
 
