@@ -12,7 +12,7 @@ is specific to DeckCraft.
 - **File access:** the app takes any path (no roots); only `deckcraft-cli mcp` can be confined.
 - **Grouping:** no batch on the control channel. `c.batch` and `c.seq` run steps one by one and stop at a failure **without undoing** the steps
   before it: there's no undo depth to read (`document.inspect` → `undo` is only the next undo's label). Each command is one undo step.
-- **Surface:** `craft.py deckcraft families`. Sweep of 0.18.1: 383 commands, 316 run, refuse with a stated reason or open their dialog on a
+- **Surface:** `craft.py deckcraft families`. Sweep of 0.20.0: 383 commands, 316 run, refuse with a stated reason or open their dialog on a
   scratch deck, 67 skipped for outside effects, none hung (but see the Reading View crash below).
 - **Several presentations:** each `file.new` and `file.open` adds a document and makes it the one in front. `ui.inspect` → `documents` lists
   them in order with no active flag: `document.inspect` (`title`, `path`) tells which one commands act on, and `activate N` (`window.next {index}`)
@@ -99,8 +99,9 @@ craft.py deckcraft dialog cancel                             # ui.dialog.close {
 - **`ui.click` / `ui.key` need the window to draw:** they reply `{"queued": n}` and act on the next frame. A background window draws few
   frames, so take a `shot` after each click to make it draw, and read the state back. Tested: Font dialog, Bold ticked by a click, OK clicked,
   one undo step ("Font…").
-- **Keys don't reach dialogs** (Enter and Escape left the Font dialog open). Confirm by clicking OK, cancel with `dialog cancel`, or skip the
-  dialog and run the command with params. There is no method to set a dialog's fields.
+- **Keys don't reach dialogs: they act on the deck behind them** (0.20.0, Font dialog open: Escape dropped the selection, so OK then changed
+  nothing; Enter added a slide). Confirm by clicking OK, cancel with `dialog cancel`, or skip the dialog and run the command with params.
+  There is no method to set a dialog's fields.
 - `ui.dialog.open {id, fields}` pre-fills only the fields you give and leaves the rest **blank**: the Font dialog then refuses OK with
   "Choose a font" in the status bar. Open dialogs through their command, which fills them from the selection.
 
@@ -111,12 +112,15 @@ craft.py deckcraft dialog cancel                             # ui.dialog.close {
 | `slide` (22), `section` (5), `master` (6), `view` (25) | add, move, hide, re-layout slides; sections; slide master and layouts; views, zoom, panes |
 | `shape` (37), `arrange` (15), `insert` (18), `picture` (12) | presets, freeforms and points, merge, connectors; order, align, group; pictures, icons, text boxes |
 | `text` (17), `format` (47), `font` (4) | text editing and find/replace; character and paragraph formatting; fonts used and replaced |
-| `table` (21), `chart` (3), `smartArt` (13) | tables and styles; chart type, data and options; SmartArt nodes and layouts |
+| `table` (21), `chart` (3), `smartArt` (13) | tables and styles; chart type, data and options; SmartArt nodes and layouts (the ribbon calls it **Diagram** from 0.20: Insert > Diagram, Diagram Design tab) |
 | `design` (14), `transition` (6), `animation` (12) | themes, variants, background, slide size, header/footer, Designer ideas; transitions; animations |
 | `show` (8), `media` (9), `comment` (7), `review` (13) | slide show and presenter view; audio and video; comments; spelling, accessibility, compare |
 | `file` (19), `edit` (12), `app` (25) | new, open, save, export, recovery; clipboard, undo, selection; dialogs and the File tab |
 
 Control methods beyond commands (`ui.pointer`, `ui.render`, `show.start`, `app.export`…): `craft.py deckcraft docs` → `control-protocol.md`.
+The docs come from the project's main branch and, on 2026-12-10, describe a release after 0.20.0: token authentication, `ui.dialog.set` /
+`confirm` / `cancel`, `engine.key`, `ui.find`, `ui.accessTree`, plain `deckcraft-cli mcp` working in the open window, `agent_folders`. 0.20.0
+answers `unknown method` to all of these (tested), so try a method before planning around it.
 
 ## Headless
 
@@ -134,10 +138,23 @@ deckcraft-cli convert hello.deckcraft hello.pdf              # format from OUT's
 deckcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, own engine, confined to the folders
 ```
 
-All tested on 0.18.1 (checked with `info` and renders). MCP tools include `new_presentation`, `add_slide {layout, title, body}`, `insert_chart`,
+All tested on 0.20.0 (checked with `info` and renders). MCP tools include `new_presentation`, `add_slide {layout, title, body}`, `insert_chart`,
 `insert_table`, `add_text_box`, `run_command {command, params}`, `batch`, `save_presentation {path}`, `export {path}` and `render_slide`.
 Paths outside the roots are refused ("automation path rejected").
-`deckcraft-cli mcp --connect PORT` and `deckcraft-cli app` drive a running app: don't use them on the person's app without asking.
+`deckcraft-cli mcp --connect PORT` and `deckcraft-cli app --port PORT` (its default is 7979, not `craft.py`'s port) drive a running app
+(tested on an isolated instance): don't use them on the person's app without asking.
+
+- **The CLI's own guides:** `deckcraft-cli help run` ("What the ids don't say": units, indices, what selects what) and the MCP server's
+  `instructions`. Read them rather than this file for command-writing basics. One gap: `help convert` leaves out `.rtf`, `.potx` and `.ppsx`,
+  which `convert` also writes.
+- **A CLI call that hangs with no output** (0.20.0; `info`, `render`, `run --sample`, anything that lays out text): the font scan opens
+  Microsoft Office's font cache, `~/Library/Group Containers/UBF8T346G9.Office/FontCache/4/CloudFonts`, and where macOS holds that folder back
+  from the calling app the open never returns (0% CPU; `ls` of the folder from the same shell hangs too). Run it as
+  `HOME=$(mktemp -d) deckcraft-cli …` (tested: 0.2 s instead of a hang; fonts in `~/Library/Fonts` are then missing), and put a timeout on
+  CLI calls. `commands`, `describe` and a new deck without text are not affected.
+- New since 0.18.1's notes (tested): `render-transition FILE --slide N --t 0.25,0.5 OUT.png` draws frames of the transition into a slide;
+  `run --cmd-file FILE` takes one command per line (errors name the line; nothing is saved after a failure); `render --transparent` leaves the
+  background out.
 
 ## Teaching fundamentals
 
@@ -150,10 +167,14 @@ the speaker notes, and rehearse with presenter view. `craft.py deckcraft how WOR
 
 - **`app.quit` and `file.close` discard unsaved changes without asking** (tested: no prompt, no refusal). Never call them on the person's app
   or on a deck you didn't make without saving first; check `status` → `dirty`.
-- **Reading View then `file.new` crashes the app** (0.18.1, reproduced three times: a wgpu panic, "Dimension X is zero"). `view.reading`
-  leaves a show running (`ui.inspect` → `showing`); `show.end` first avoids it. A normal show (`show.fromStart`) didn't crash.
+- **Reading View then `file.new` at once crashes the app** (0.18.1 and 0.20.0 on a freshly started instance: a wgpu panic, "Dimension X is
+  zero"; no crash in three tries once the view had been drawn). `view.reading` leaves a show running (`ui.inspect` → `showing`), also
+  across `file.new`; end it with `show.end` and **read `showing` back**: sent while the window was covered, `show.end`
+  answered `null` and the show stayed until the window was brought forward and it was sent again. A normal show (`show.fromStart`) didn't crash.
 - **`file.open` of a path already open opens a second copy** of it. Check `status` → `documents` first.
 - **`file.export` to PNG with `all`** writes `name1.png`, `name2.png`… and fails if the folder doesn't exist yet.
+- **`format.font` always needs `family`** (the Latin face), also when only `eastAsia` or `complexScript` is being set (0.20.0), and takes
+  any name without checking it; `font.used` and `slide.inspect` don't show the two script faces (they are in the saved `.pptx` and the render).
 - **Shape names follow the geometry family:** a `roundRect` is named "Rectangle 2". Find shapes by `id` or placeholder role, not by name.
 - **Many commands are disabled without the right selection** ("select text or a shape"): `format.*` need a selected shape or text, `text.*`
   editing commands need `text.edit {id}` first. `engine.commands` gives `enabled` for the current state.
