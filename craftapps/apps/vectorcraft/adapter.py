@@ -5,12 +5,22 @@ def inspect(c, **kw):
     return c.call("document.inspect", kw)
 
 
+def _top_dialog(u):
+    """The open dialog. 0.25: ui.inspect lists them in `dialogs` [{id, key, parent, fields}], the top one last
+    (key is null for a question such as Save Changes); before, one in ui.dialog {kind, fields}."""
+    stack = u.get("dialogs")
+    if stack:
+        return stack[-1]
+    return (u.get("ui") or {}).get("dialog") or None
+
+
 def state(c):
     u = c.call("ui.inspect")
     docs = u.get("documents") or []
     active = u.get("activeDocument")
+    dlg = _top_dialog(u)
     out = {"document": None, "dirty": None, "documents": [d["title"] for d in docs], "tool": u.get("tool"),
-           "selection": [], "dialog": (u.get("ui") or {}).get("dialog") and u["ui"]["dialog"].get("kind"),
+           "selection": [], "dialog": dlg and (dlg.get("key") or dlg.get("kind") or "question: " + ", ".join(dlg.get("fields") or {})),
            "busy": u.get("background") or None, "revision": None}
     if u.get("fileDialog"):
         out["dialog"] = f"file dialog: {u['fileDialog']}"
@@ -134,7 +144,7 @@ def tree(c, max_depth=99):
 
 
 def dialog_info(c):
-    return (c.call("ui.inspect").get("ui") or {}).get("dialog")
+    return _top_dialog(c.call("ui.inspect"))
 
 
 def dialog_set(c, fields):

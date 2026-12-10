@@ -3,11 +3,14 @@
 Vector editor with Illustrator's layout, tools, menus, panels and shortcuts; reads and writes SVG, PDF, `.ai`, EPS,
 DXF and `.vectorcraft`. Use Illustrator's vocabulary with the person. Read `SKILL.md` first; this file is what is specific to VectorCraft.
 
-- **Port:** `--control 12345` by default; no token. Started without the flag, it has no port (needs a relaunch).
+- **Port:** `--control 12345` by default. From 0.25 every connection first sends a token (`auth {token}`): `craft.py vectorcraft launch`
+  starts the app with `--control-token-file` and finds that file again, so use it rather than starting the binary yourself. Started
+  without the flag, it has no port (needs a relaunch).
 - **Grouping:** `command.batch` is atomic and one undo step; `edit.undoGroup.begin/end` groups anything, with Python logic between.
 - **More here:** `recipes.md` (tested snippets), `manual-howto.md` (task → tool/menu for teaching), `protocol.md` (methods),
   `tools.py` (TikZ arrows, SVG units). Worked reasoning: the workflows below.
-- **Surface:** `craft.py vectorcraft families`. Sweep of 0.24.1: 1,429 commands, 879 run or refuse with a stated reason on a scratch document, 550 skipped for outside effects, none hung. `vectorcraft-cli commands` lists the same commands (plus `file.export`), but it has no window: the 446 marked `"ui": true` (dialogs, panels, tool options) are refused headless.
+- **Surface:** `craft.py vectorcraft families`. Sweep of 0.25.3: 1,685 commands, 1,000 run or refuse with a stated reason on a scratch document, 685 skipped for outside effects, none hung. `vectorcraft-cli commands` lists the same commands (plus `file.export`), but it has no window: the 540 marked `"ui": true` (dialogs, panels, tool options) are refused headless.
+- **Its own guides:** see “VectorCraft's own guides” below before writing a long script.
 
 ## Whole-task recipe (tested)
 
@@ -44,12 +47,15 @@ Labels sit 3.2 pt below the box centre (fact 5: baseline, Arial cap height). The
 2. **Objects have integer ids** (`craft.py vectorcraft tree`). Ids are stable within a session and change on reopen. Find
    things by content, not remembered ids: `document.find {text|name|kind|within|intersects|minArea…}`.
    Kinds: imported art is mostly `Path`/`Group`/`Type`. Live shapes you draw stay `Rectangle`, `Ellipse`,
-   `Line`, `Star`… (filter `kind` accordingly).
+   `Line`, `Star`… (filter `kind` accordingly; a rectangle drawn with `radius` is a `Rounded Rectangle`, which
+   `kind: "Rectangle"` does not match).
 3. **Commands act on `ids`/`id` when given, else on the selection**, and new objects become the selection.
    So inside a batch a `paint.setFill` without ids styles the object just created.
 4. **New art inherits the current paint** (the last fill/stroke you set), type included. Give every new
    object its paint explicitly: `text.create {…, color}`, or `paint.setFill`/`paint.setStroke` right after it.
-   (Tested: "?" labels came out in the box colour and vanished.)
+   (Tested: "?" labels came out in the box colour and vanished.) To restyle one object without changing what the
+   next one inherits, add `objectOnly: true` (needs `ids`) to `paint.setFill`, `paint.setStroke` or `stroke.set`;
+   `appearance.setNewArt {fill, stroke, weight}` sets the inherited paint itself (both tested on 0.25.3).
 5. **`text.create` y is the baseline** of the first line. For Arial the top of the type bounds is
    `y − 0.905·size`. Multi-line text uses `\n`. `justify: "center"` centres each line on x. Leading defaults
    to auto (120 %): set it with `text.setStyle {leading}` to match a design.
@@ -75,6 +81,8 @@ Labels sit 3.2 pt below the box centre (fact 5: baseline, Arial cap height). The
    the returned index.
 2. Structure: name the default layer (`layer.setProps {name}`) and add layers back-to-front
    (`layer.new {name, top: true}`). Group each panel (`object.group`) and name groups (`object.setProps`).
+   To draw on a layer that isn't the current one, pass its id: `onLayer` on `shape.*` and `path.create`, `parent` on
+   `text.create` (tested: the current layer stays as it was).
 3. Build with `batch`/`seq` using the recipes. Prefer **one compound path** for repeated marks (ticks,
    grids) via `path.create {d: "M…V… M…V…"}`. For arrows, use Stroke-panel arrowheads
    (`stroke.set {endArrow}`, live and editable) or TikZ-style ones (“Typeset math and TikZ-style arrows”) when the figure should look like LaTeX.
@@ -148,9 +156,48 @@ vectorcraft-cli commands                                             # the catal
 vectorcraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR   # MCP on stdio: tool command_run {id, params}
 ```
 
-All tested on 0.24.1. `run` prints one JSON result per step and takes `--commands steps.json` for longer scripts. **Plain `mcp` connects to a running
-VectorCraft** (127.0.0.1:7979) when there is one. Pass `--headless`, or the roots, which imply it, to keep off the person's app. With roots, any read or
-write outside them is refused ("automation path rejected").
+All tested on 0.25.3. `run` prints one JSON result per step and takes `--commands steps.json` for longer scripts; `vectorcraft-cli info FILE` gives a
+file's artboards, object kinds and fonts (missing ones marked) without opening it anywhere, and `thumbnail IN OUT.png` a quick look.
+**Plain `mcp` goes to the person's open VectorCraft window** whenever they have turned on *Preferences › AI Integrations › Let AI agents use this
+window* (off by default; it may also start the app when it is closed). Pass `--headless`, or the roots, which imply it, to keep off the person's app.
+With roots, any read or write outside them is refused ("automation path rejected"). That switch is the person's: `prefs.agents` reads it but refuses
+to change it from a control or agent connection. The old `mcp --connect 127.0.0.1:PORT` is deprecated and now needs the app's token
+(`VECTORCRAFT_CONTROL_TOKEN_FILE`): use `craft.py` for a window started with `--control`.
+
+## VectorCraft's own guides
+
+VectorCraft ships guidance for agents in its MCP server (`vectorcraft-cli mcp --headless`; there is no `skill` subcommand). Read them there
+rather than here:
+
+- `initialize` → `instructions`: the coordinate system and which tool to reach for first.
+- `prompts/list` / `prompts/get`: eight workflows (`poster`, `icon-set`, `recolor`, `trace-and-style`, `export-set`, `check-spelling`,
+  `variables-bind`, `path-tools`), each a short method naming the commands to use. They name MCP tools; with `craft.py` use the commands
+  they wrap (`draw_shape` → `shape.*`, `set_paint` → `paint.setFill`/`paint.setStroke`, `screenshot` → `render`).
+- Resources: `vectorcraft://commands/reference` (types, ranges, units and defaults of the commands that have a parameter schema; few so far),
+  `vectorcraft://command/{id}`, `vectorcraft://effect/{id}`, `vectorcraft://object/{id}`.
+- In the app, `learn.list` / `learn.show {tutorial}` return the Learn panel's tutorials as numbered steps: ready-made wording for teaching.
+
+Outdated in the guides (tested on 0.25.3): `variables-bind` says to switch data sets with `dataset.apply`, which does not exist: use
+`dataset.select`, `dataset.next` or `dataset.prev`.
+
+## New in 0.25 (each tested; `craft.py vectorcraft params <command>` has the details)
+
+- **Custom arrowheads:** `stroke.arrowheads.edit` opens a document whose symbols are the heads (tip at the registration point, pointing
+  right); save it, then `stroke.set {endArrow: {custom: "<symbol name>"}}`. A live alternative to the TikZ `to` tip.
+- **Tags on objects:** `object.tag.add {id, name, value}` / `object.tags {id}`, ordered name–value pairs that travel with the object.
+  `document.find` cannot search them: for a findable mark use `attributes.set {note}` with `select.byNote`.
+- **Checks before handing over:** `document.preflight {output: "pdf"|"print"|"screen"}` (fonts, text, links, image resolution) and
+  `color.contrast {color, against}` (WCAG ratio with a passing colour suggested).
+- **Outlined text back to live type:** `type.retype {fonts: ["Arial"]}` on selected glyph outlines (tested: “Retype me” came back as one type object).
+- **Layout helpers:** `object.stepAndRepeat {rows, columns}`, `addon.arrange.offset|match|groupRows`, `artboard.align` / `artboard.distribute*`,
+  `addon.type.numbers` (number the selected type objects in reading order).
+- **Constructions:** `shape.threePointArc`, `shape.circleThroughPoints`, `addon.pathtools.tangentCircle|commonTangents|boundingCircle|inscribedCircle`,
+  `addon.pathtools.trim {at}` (removes the stretch between two crossings). They draw in the current paint (fact 4).
+- **Cutters and plotters:** `cut.preview` / `cut.dryRun` / `cut.export {path}` write HP-GL or GP-GL for the selected paths; `addon.cutting.*`
+  adds weeding lines, bridges and nesting; `addon.packaging.*` marks cut and crease lines and folds the blank.
+- **Images:** `addon.image.removeBackground`, `addon.image.colorMask`, and `conceptVector.generate {provider: "offline.traceStyles", styles}` then
+  `conceptVector.insert` for traced variations beside the image.
+- **Data merge:** `variable.import {path: "x.csv"}` defines a variable per column and a data set per row; `variable.setBinding {id, slot: "content", variable}`.
 
 ## Typeset math and TikZ-style arrows
 
@@ -191,7 +238,8 @@ Stroke-panel arrowheads, the tip is separate geometry, so moving an endpoint mea
 (delete the group and call it again with the new points; read the old spec with
 `json.loads(get_data(vc, id)["tikz"])`, `from tools import get_data`).
 Recolouring and restyling the group works as usual. Manual near-equivalents for the Stroke panel:
-`stealth` ≈ **Arrow**, `latex` ≈ **Concave**; `to` has no built-in equivalent (copy an existing one).
+`stealth` ≈ **Arrow**, `latex` ≈ **Concave**; `to` has no built-in equivalent (copy an existing one, or keep one as a
+custom arrowhead: “New in 0.25”).
 
 ## Pitfalls (each one bit during testing)
 
@@ -201,12 +249,20 @@ Recolouring and restyling the group works as usual. Manual near-equivalents for 
 - `ui.menu.invoke` of a dialog item without params may just run the command with defaults. To show a
   dialog use `tool.options {tool}` (Move/Rotate/Scale…), `ui.paramDialog {command, params}`, or `ui.*Dialog`
   commands. Then `ui.dialog.set` / `.confirm` / `.cancel`.
+- **Dialogs are reported differently from 0.25.** `ui.inspect` lists them in `dialogs: [{id, key, parent, fields}]`, the top one
+  last (before: one in `ui.dialog {kind, fields}`); `craft.py vectorcraft status` and `dialog` read either. `key` is the command
+  (`object.move`, though `tool.options` still answers `{dialog: "move"}`) and is null for a question such as Save Changes.
+  `ui.dialog.set` refuses the whole call when one field is unknown, and takes `action: "confirm"|"cancel"` to answer in the same request.
+- **Unsaved-changes prompt:** `choice` is `save` (default), `dontSave` or `cancel`; the old `discard: true` is refused. `applyToAll` exists
+  only while more modified documents wait, so read the dialog's fields before sending it (tested: sending it for the last document
+  left the quit hanging on the prompt). `document.setSaved {saved: true}` on a scratch document avoids the prompt altogether. An answered
+  close or quit completes when the window next draws: if the window is covered, `craft.py vectorcraft front` lets it finish (tested).
 - Native file dialogs: any save/open/export without `path` pops a dialog for the human and returns
   `"cancelled"`. Always pass `path` (absolute).
 - Background saves: `document.save`/`export` may return `{background: true}`. Check `ui.inspect` →
   `background` before reading the file immediately.
 - The server closes the connection after an error reply. `Craft` reconnects automatically. Idle connections
-  close after 5 minutes.
+  close after 30 seconds (0.25; 5 minutes before), so a hand-written client must reconnect and authenticate again.
 - Imported Inkscape layers inside groups come in as **groups** (nested `Layer 1` groups); only top-level
   `inkscape:groupmode="layer"` become layers.
 - Fonts: missing families appear in `warnings` and render in a fallback. Ask before substituting. Type made

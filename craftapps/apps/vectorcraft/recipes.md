@@ -21,7 +21,7 @@ vc.run("document.find", {"kind": "Path", "within": [x, y, w, h], "minArea": 100}
 ## Shapes, paths, lines
 
 ```python
-("shape.rectangle", {"x": 40, "y": 40, "width": 200, "height": 120, "radius": 6})   # → {id}, kind Rectangle
+("shape.rectangle", {"x": 40, "y": 40, "width": 200, "height": 120, "radius": 6})   # → {id}, kind Rounded Rectangle (Rectangle without radius)
 ("shape.ellipse",   {"x": 10, "y": 10, "width": 30, "height": 20})
 ("shape.line",      {"x1": 0, "y1": 50, "x2": 100, "y2": 50})                      # kind Line
 ("shape.star",      {"cx": 110, "cy": 230, "radius1": 50, "radius2": 22, "points": 5})
@@ -182,5 +182,6 @@ booleans). Shape Builder is the `shapeBuilder` tool (drive with `ui.pointer`).
 ```python
 vc.call("ui.tool.select", {"tool": "ellipse"})
 vc.call("ui.pointer", {"events": [{"kind": "down", "x": 100, "y": 100}, {"kind": "drag", "x": 150, "y": 140},
-                                  {"kind": "up", "x": 200, "y": 180}]})            # document coordinates
+                                  {"kind": "drag", "x": 200, "y": 180}, {"kind": "up", "x": 200, "y": 180}]})
+# document coordinates; the shape ends at the last drag point, not at the up point (tested 0.25.3: 100 × 80 pt)
 ```

@@ -24,7 +24,7 @@ Option, Shift ⇧). On Windows/Linux, Cmd is Ctrl and Alt is Alt.
    - open the panel they need: `window.panel {panel: "stroke"}` (ids: `craft.py vectorcraft find panel`, or `ui.menu.list`);
    - open a dialog prefilled and let *them* press OK: `tool.options {tool: "selection"}` (Move),
      `"rotate"|"scale"|"reflect"|"shear"`, `ui.paramDialog {command, label, params}` for any command,
-     `effect.dialog {effect}` for an effect. Read what is open with `ui.inspect` → `ui.dialog`; fill fields with
+     `effect.dialog {effect}` for an effect. Read what is open with `ui.inspect` → `dialogs` (the top one last; `craft.py vectorcraft dialog`); fill fields with
      `ui.dialog.set {fields: [{field, value}]}`; close with `ui.dialog.cancel` if they decline;
    - select the tool they should use: `ui.tool.select {tool}` (the toolbar button lights up);
    - take `craft.py vectorcraft shot win.png` and look at it to describe positions accurately ("top-right panel, third tab").

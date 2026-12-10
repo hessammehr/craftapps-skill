@@ -4,7 +4,7 @@
   "cli": {"linux": "vectorcraft-cli", "win32": "%LOCALAPPDATA%/Programs/ArtCraft/VectorCraft/vectorcraft-cli.exe"},
   "port": {"default": 12345, "env": "VECTORCRAFT_CONTROL_PORT", "legacy_env": "VECTORCRAFT_PORT"},
   "profile_env": "VECTORCRAFT_CONFIG_DIR",
-  "auth": {"kind": "none"},
+  "auth": {"kind": "auth_request", "env": "VECTORCRAFT_CONTROL_TOKEN", "token_file_flag": "--control-token-file"},
   "menu_key": "command",
   "batch": {"command": "command.batch", "steps_key": "commands", "label_key": "label"},
   "undo_group": {"begin": "edit.undoGroup.begin", "end": "edit.undoGroup.end"},
