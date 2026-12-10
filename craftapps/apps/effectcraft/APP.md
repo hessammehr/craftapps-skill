@@ -8,7 +8,9 @@ Render Queue writing H.264, HEVC, AV1, ProRes, WebM, GIF, image sequences, EXR a
 the footage where it lies. Use After Effects' vocabulary with the person. Read `SKILL.md` first; this file is what is specific to EffectCraft.
 
 - **Port:** only with `--control PORT` (or `EFFECTCRAFT_CONTROL_PORT`). **No authentication**: anything on this machine can drive an app
-  started that way, so open it only while you use it. An app the person started from the Dock has no port.
+  started that way, so open it only while you use it. An app the person started from the Dock has no port. (The online
+  `control-protocol.md` and `agents.md` run ahead of the release: they describe a token sign-in from `control/<port>.token` and an
+  agents channel that 0.26.0 doesn't have; it answered with no token.)
 - **Focus:** started with `--control` it opens behind the person's windows without taking the keyboard, skips crash recovery, the Home
   screen and the update check. No file roots: it reads and writes any path.
 - **One project per window.** `status` → `document` is the project's path ("Untitled project" before a save), `comp` the active comp's id
@@ -16,13 +18,13 @@ the footage where it lies. Use After Effects' vocabulary with the person. Read `
 - **Grouping:** `engine.batch {steps: [{command, params}], label}` (what `c.batch` sends) is atomic, rolls everything back on a failure, and
   is one undo step under its label. Inside it **`$1` is the first step's result** (1-based; `c.seq` counts from `$0`). Each other command is
   its own undo step; `project.summary` → `undo` lists them, `edit.history.list` gives the tree.
-- **Surface:** `craft.py effectcraft families`. Sweep of 0.25.1: 766 commands, 543 run or refuse with a stated reason on a scratch comp, 223 skipped for outside effects (VR environments for memory, below), none hung.
+- **Surface:** `craft.py effectcraft families`. Sweep of 0.26.0: 766 commands, 543 run or refuse with a stated reason on a scratch comp, 223 skipped for outside effects (VR environments for memory, below), none hung.
 - **Isolation:** `EFFECTCRAFT_CONFIG_DIR` holds preferences, workspaces, shortcuts and logs, so `launch --isolated` touches nothing of the
   person's (checked: no folder appeared in `~/Library/Application Support`).
 
 ## How a project works
 
-`project.summary` gives the project: `items` (each `id`, `name`, `type` Composition | Folder | Solid | Still | Video | Audio …, `parent`
+`project.summary` gives the project: `items` (each `id`, `name`, `type` Composition | Folder | Solid | Image (a still) | Video | Audio …, `parent`
 folder, `size`, and for a comp `frameRate`, `duration`, `layers`), `activeComp`, `dirty`, `path`, `bitDepth` and `undo`. `comp.info {comp?}`
 gives one comp: size, `frameRate`, `duration`, `workArea` and `layers` top to bottom (`id`, `index` 1-based, `name`, `type`, `in`/`out`/`start`
 in comp seconds, `parent`, `trackMatte`, `blendMode`, `switches`). `craft.py effectcraft tree` prints both.
@@ -41,7 +43,8 @@ in comp seconds, `parent`, `trackMatte`, `blendMode`, `switches`). `craft.py eff
   `craft.py effectcraft how "drop shadow"` shows where a person finds one.
 - **Footage:** `file.import {paths}` → `{items}`; `layer.addItem {item, position?, time?}` puts it in the active comp at its own pixel size.
   `file.import {paths, sequence: true}` takes a numbered run as one image sequence. After an open the app checks footage in the background
-  (`jobs.list`).
+  (`jobs.list`). A PhotoCraft `.pcraft` imports as it is (tested 0.26.0): flattened by default, and with `importAs: "composition"` as a
+  comp with one canvas-sized footage layer per PhotoCraft layer (saved pixels: masks and effects aren't rebuilt, a warning says so).
 - **Rendering:** `render.frame {comp?, time?, path, max_side?}` writes one PNG of the comp as rendered, whatever the viewer shows (what
   `c.render` uses). Movies go through the Render Queue: `renderQueue.add {comp?, output, format?}` then `renderQueue.render {wait: true}`
   (what `c.export` does for .mp4/.mov/.webm/.gif/.wav; .png/.psd/.exr export one frame, .json/.lottie Lottie).
@@ -115,9 +118,10 @@ craft.py effectcraft dialog ok | cancel                                  # dialo
 craft.py effectcraft shot win.png                                        # ui.screenshot {path, panel?, id?}: the window, a panel or a control
 ```
 
-Tested: the Title layer selected by clicking its Timeline row, then dragged 60 comp px up in the viewer between two `ui.viewer.locate`
-points: one undo step ("Change Property"), undone cleanly. The layer moved 47 px, not 60: **read the result back**, and use `prop.set` for an
-exact value. New Composition opened from the menu, its name and width typed (Lock Aspect changed the height too), OK clicked: one undo
+Tested on 0.26.0: a layer selected by clicking its Timeline row or the layer in the viewer (a click on empty comp deselects). **`ui.drag`
+doesn't drag in 0.26.0**: it presses at `from` and the motion never arrives (a layer and a transform handle in the viewer, a layer bar and
+the work-area end stayed put; a ruler scrub landed on the press point), with no error. Use commands instead (`prop.set`, `time.set`,
+`layer.timing`, `comp.workArea`). In 0.25.1 a 60 px viewer drag moved the layer 47 px as one undo step. New Composition opened from the menu, its name and width typed (Lock Aspect changed the height too), OK clicked: one undo
 step. Solid Settings opened, a name typed, Cancel clicked: nothing created.
 
 `ui.inspect` gives `activeComp`, `selectedLayers`, `selectedKeys`, `time`, `playing`, `dialog` and `ui` (each panel's state: `tool`,
@@ -151,7 +155,7 @@ replay script) help while scripting. Control methods beyond commands: grep `craf
 ## Headless
 
 `effectcraft-cli` ships separately on macOS (`effectcraft-cli-<ver>-macos-universal.zip` in the GitHub release), installed at
-`~/.local/bin/effectcraft-cli` by `update_craft_cli.py effectcraft`. Its catalogue is the app's (766 commands in 0.25.1).
+`~/.local/bin/effectcraft-cli` by `update_craft_cli.py effectcraft`. Its catalogue is the app's (766 commands in 0.26.0).
 
 ```bash
 effectcraft-cli exec comp.new --params '{"name":"Main","width":1280,"height":720}' --empty --save-as main.ecproj
@@ -161,13 +165,25 @@ effectcraft-cli render-frame main.ecproj --time 1 --max-side 640 --out f.png --j
 effectcraft-cli render main.ecproj --comp Main --out main.mp4             # the Render Queue, headless
 effectcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, in-process: no window
 effectcraft-cli script build.jsx --save-as main.ecproj                    # After Effects scripts; starts empty, prints writeLn output; refused under mcp roots
+effectcraft-cli replay repro.jsonl --json                                 # replays a `journal.export {path}` script; exit 1 at a failed step
 ```
 
-All tested on 0.25.1: frames and a 48-frame H.264 render checked, `set` moved the layer as expected, `script` built a keyed comp in 0.5 s. MCP tools include
-`execute_command {command, params}`, `batch`, `render_frame {time, path, max_side}`, `save_project`, `get_comp`, `set_property`,
-`add_keyframe`; with roots, a save outside them is refused. Each run opens the **demo project** unless given a project or `--empty`
-(`mcp` starts empty). Headless renders use little memory, but keep the VR caveat under Pitfalls in mind there too. `--bridge PORT` (and `mcp --bridge`) drive a running app instead:
-don't use it on the person's app without asking.
+All tested on 0.26.0: frames and a 48-frame H.264 render checked, `set` moved the layer as expected, `script` built a keyed comp, a
+session's `journal.export` replayed. Each run opens the **demo project** unless given a project or `--empty` (`mcp` starts empty).
+Headless renders use little memory, but keep the VR caveat under Pitfalls in mind there too. `--bridge PORT` (and `mcp --bridge`) drive a
+running app instead: don't use it on the person's app without asking.
+
+**MCP** (27 tools, all run on 0.26.0; its `initialize` instructions and each tool's description are the built-in guide, and
+`effectcraft://document` / `effectcraft://commands` are its two resources): `execute_command {command, params}` (= `command_run {id, params}`),
+`batch` (atomic, `$1.layer`), `command_batch` (per-step results, no rollback), `add_effect {layer, effect, values}`, `set_property`,
+`add_keyframe {keys, interpolation, timeBase}`, `get_comp`, `get_layer`, `save_project`, `history {goto}`, and
+`render_frame {time, path, max_side}`, which with `times: [0, 1, 2]` returns one labelled contact sheet: the quickest check of an animation.
+- With roots, reads and writes outside them are refused, and so are `run_script` and `script_ui`.
+- `mcp --autosave` checkpoints the project after every edit into `<settings folder>/EffectCraft Auto-Save/MCP/<session>/` (the person's
+  `~/Library/Application Support/EffectCraft` unless `EFFECTCRAFT_CONFIG_DIR` is set); `initialize` and `get_project.autosave` name the file.
+- **Plain `mcp` is headless in 0.26.0** and `--headless` is refused as an unknown option. The online `agents.md` describes a later build in
+  which plain `mcp` works in the person's open window when the ArtCraft Launcher lets agents in (and may start the app), with `--headless`
+  to prevent it: read `effectcraft-cli --help` after an update, and until then pass `--empty` or a project.
 
 ## Teaching fundamentals
 
@@ -187,7 +203,8 @@ indicator and change the value to add keyframes; F9 is Easy Ease. Effects come f
   edge. `box: [x, y, w, h]` makes paragraph text instead.
 - **Footage comes in at its own pixel size**: scale it (`transform/scale`) or `layer.transform {op: "fit"}`.
 - **`layer.transform` is Reset/Center/Fit/Flip only**; values go through `prop.set` with a path.
-- **Viewer drags overshoot or fall short** (47 px for a 60 px drag): read back, or set the value with `prop.set`.
+- **`ui.drag` does nothing in 0.26.0** beyond the press at `from`, and returns no error (in 0.25.1 a 60 px viewer drag moved 47 px):
+  read back after any GUI drag, and set values with `prop.set`.
 - **No authentication on the port.** Quit the instance when done.
 - **Never play** (`playback.*`, `ui.playback`, `playback.scrubAudio`) in an automated run, and don't run `roto.model.select`,
   `face.model.select` or `contentFill.*` casually: they may download models or write generated footage next to the project.
@@ -197,10 +214,14 @@ indicator and change the value to add keyframes; F9 is Easy Ease. Effects come f
 - **Memory: `comp.vr.createEnvironment` can run away.** Called with no params after a long session of edits (a command sweep over a
   project with footage, a stuck dialog open), it took the app from 1.5 GB to 51 GB in about 10 s, and to ~65 GB the first time, which
   ran a 16 GB Mac out of memory (0.24.1). Alone on a fresh comp it used 0.2–1.5 GB, so the trigger isn't pinned down; in 0.25.1, alone
-  in a fresh instance, it built the eight comps (six faces, cube map, 2048×1024 output) in 5 ms and the app stayed at 261 MB for 15 s.
-  It hasn't been retried mid-sweep. Don't build VR environments
+  in a fresh instance, it built the eight comps (six faces, cube map, 2048×1024 output) in 5 ms and the app stayed at 261 MB for 15 s;
+  in 0.26.0, the same in 3 ms, 293 MB rising to 640 MB and settling near 560 MB over 30 s. It hasn't been retried mid-sweep. Don't build VR environments
   casually: pass `comp` and a small `size`, close dialogs first, and watch the app's memory (`top -l1 -stats pid,mem -pid PID`; `ps` RSS
   misses most of it). The app's own crash report sampled only 3.6 GB of the 65.
+- **`camera.orbit` / `pan` / `dolly` `cursor` isn't a surface pick** (tested 0.26.0): the pivot is the point under that comp pixel on the
+  plane through the point of interest, even with a 3D layer under it. For a pivot on an object pass `point: [x, y, z]` **with** a cursor
+  `mode` (`aroundCursor`, `underCursor`, `towardsCursor`): `point` without `mode` is ignored (`pivot: null`). `aroundScene` pivots on the
+  3D layers' centre; `dolly` `toCursor` stops at the pivot where `towardsCursor` flies through. In a custom 3D view they move the view.
 - **`prop.set` `factor` / `addend` on a vector need `dims`**: without them the other selected layers get the typed value outright. With both,
   `factor` wins.
 - **`path.convertToBezier` by layer refuses a layer that already holds a converted path** ("nothing to convert", and a multi-layer call fails
