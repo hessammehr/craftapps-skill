@@ -16,8 +16,11 @@ OTIO, AAF and OMF. Projects are `.fcproj` files that point at the media where it
   Creating or opening a project replaces the one on screen.
 - **Grouping:** no batch on the channel. `c.batch` and `c.seq` run steps one by one and undo them if one fails. Every command is its own undo
   step; `history.list` lists them.
-- **Surface:** `craft.py filmcraft families`. Sweep of 0.20.1: 718 commands, 551 run or refuse with a stated reason on the Demo
-  Project, 167 skipped (files, playback, recording, downloads, native file panels), none hung. 19 open a dialog when called without params.
+- **Surface:** `craft.py filmcraft families`. Sweep of 0.21.1: 748 commands, 552 run or refuse with a stated reason on the Demo
+  Project, 196 skipped (files, playback, recording, downloads, native file panels, the `script` family), none hung. 3 open a dialog when
+  called without params.
+- **Its own guides:** none to list (no `skill` subcommand). `filmcraft-cli help` is one page for every subcommand; the MCP server's
+  `instructions` and its resources `filmcraft://commands` and `filmcraft://document` repeat `command_list` and `doc_inspect`.
 - **Isolation:** `FILMCRAFT_DATA_DIR` holds preferences, auto-save, crash recovery, presets, the media cache and logs, so `launch --isolated`
   touches nothing of the person's. A fresh data directory starts on the built-in Demo Project.
 
@@ -29,9 +32,13 @@ Image Sequence | Sequence | Graphic | Synthetic, `duration`), `activeSequence`, 
 `durationFrames`, `sourceIn/Out`, `speed`, `gainDb`, `link`, `effects` with their parameters) and `transitions`, then `markers`, `selection` and
 `playhead`. `craft.py filmcraft tree` prints both.
 
-- **Time** is in ticks: **254,016,000,000 per second**. Replies are ticks: divide. Timeline commands (`timeline.place`, `playhead.set`,
-  `file.exportFrame`…) also take `{"seconds": 2.5}`, `{"frame": 60}` or `{"timecode": "00:00:02:12"}` where the doc says so, but
-  **`graphics.newText` and `markers.add` silently ignore that object and use 0** (tested): give them ticks. Read the result back.
+- **Time** is in ticks: **254,016,000,000 per second**. Replies are ticks: divide. **`time` takes integer ticks only.** Where a doc
+  reads `"time":ticks|"frame"|"seconds"`, those are top-level keys instead of `time` (`timeline.place {…, "seconds": 3}`, `playhead.set
+  {"timecode": "00:00:02:12"}`, `timeline.razor`, `markers.add`). A `{"seconds": 2}` object as `time` is **silently ignored and the
+  playhead used** by `timeline.place`, `timeline.razor`, `markers.add` and `graphics.newText` (tested on 0.21.1: a clip placed that way
+  overwrote what lay at the playhead); `playhead.set`, `file.exportFrame` and `script.addMark` refuse it. `graphics.newText`'s top-level
+  `seconds` is its length, and `file.exportFrame` ignores top-level `seconds`/`frame`: give both ticks. `duration` and `sourceIn` do take
+  the objects. Read the result back.
 - **Tracks** are `"V1"`, `"A2"` or ids; `graphics.newText` takes a 0-based `track` index instead (1 = V2). Naming a track that doesn't exist is
   an error, never another track.
 - **Targets:** commands that act on the selection also take `clips` / `clip` (timeline clips) or `items` / `item` (project items), and then
@@ -99,7 +106,7 @@ Checked on the frames: the bold yellow title with its shadow over the red still 
 with a frame taken from it (`file.exportFrame {target: "source", item}`); and on the WAV, measured in 0.5 s windows with Python's `wave`:
 the bed 6 dB under its source level throughout, falling over the last 1.5 s. Export of 254 frames took 1.5 s.
 
-**Amending** (tested): `c.open("/abs/out/promo.fcproj")` (refused while the open project has unsaved changes: see Pitfalls), change it,
+**Amending** (tested): `c.open("/abs/out/promo.fcproj")` (it replaces the open project without asking: see Pitfalls), change it,
 `c.save` to a new name. Re-opening keeps effects, transitions, gain and markers. `clip.speedDuration {clips, speed: 50}` slows a clip; without
 `ripple: true` it keeps its length where the next clip blocks it.
 
@@ -107,7 +114,7 @@ the bed 6 dB under its source level throughout, falling over the last 1.5 s. Exp
 
 ```bash
 craft.py filmcraft call ui.elements '{"prefix": "tools."}'          # every on-screen control: stable id, label, rect (window points)
-craft.py filmcraft call ui.click '{"id": "tools.Razor"}'            # click by id (or {x, y}); ui.drag {from, to}, ui.key {key: "Cmd+K"}, ui.type
+craft.py filmcraft call ui.click '{"id": "tools.Razor"}'            # click by id (or {x, y}); ui.key {key: "Cmd+K"}, ui.type; ui.drag: see below
 craft.py filmcraft call ui.timeline.locate '{"clip": 15}'           # where a clip (or its edge) is on screen, to click or drag it
 craft.py filmcraft call ui.menu.invoke '{"command": "clip.speedDuration"}'   # as the menu: opens the dialog (with a clip selected)
 craft.py filmcraft dialog                                           # ui.inspect → ui.clip_dialog: its command, params and info
@@ -119,7 +126,12 @@ craft.py filmcraft shot win.png                                     # ui.screens
 Tested: the Razor picked with `ui.click {id: "tools.Razor"}`, the green clip found with `ui.timeline.locate` (the point to click) and
 `ui.timeline.hit` (what is under a point: clip, edge, time, track), then clicked: one cut at the frame under the pointer, one undo step
 ("Razor"). Speed/Duration opened from the menu with a clip selected, `speed` set through `dialog set`, OK clicked: one undo step. A
-gesture's reply comes once the UI has applied it.
+gesture's reply comes once the UI has applied it. `ui.timeline.locate` answers with a point even when the clip is scrolled out of view
+(x beyond the window; `ui.timeline.hit` there says `none`): `ui.set {"timeline": {"fit": true}}` first, and wait a moment for the zoom.
+
+**`ui.drag` does not drag in 0.21.1** (tested, also as MCP `ui_drag`): it answers `null` and only the press at `from` arrives (a drag
+along the time ruler moved the playhead to the start point; clips dragged by point or by `timeline.clip.<id>` stayed put). `ui.release`
+from the online protocol doc is not in this build. Move, trim and slip with commands instead (`timeline.move`, `timeline.slip`, `trim.*`).
 
 `ui.inspect` → `ui` holds each panel's and dialog's state (`tool`, `workspace`, `focused`, `timeline`, `program`, `export`, every
 `*_dialog`); `ui.set` changes it (`tool`, `workspace`, `timeline: {pps, scroll, fit}`, `program: {zoom, guides…}`, `export`). Panels dock and
@@ -130,13 +142,23 @@ float with `window.dockPanel` / `window.floatPanel`. Never `ui.playback {action:
 | Family | What |
 |---|---|
 | `file` (57), `project` (40) | new, open, save (as, copy, template), recover; import media, image sequences, AAF; export media, frames, EDL/XML/FCPXML/OTIO/AAF/OMF; bins, search bins, project panel views |
-| `sequence` (51), `timeline` (57) | sequences and their settings, tracks, add edit, transitions, render previews, nest; place, move, select, razor, lift/extract, delete, link, snap |
+| `sequence` (51), `timeline` (58) | sequences and their settings, tracks, add edit, transitions, render previews, nest; place, move, select, razor, lift/extract, delete, link, snap |
 | `clip` (57), `trim` (24), `edit` (39) | speed/duration, frame hold, fit/fill frame, audio gain, scene detection, multicam, replace; ripple/roll/slip/slide trims; undo, copy/paste (attributes), ripple delete |
 | `effects` (16), `lumetri` (8), `lut` (4), `masks` (12), `presets` (8) | apply, set and keyframe parameters, transitions; colour grading, LUTs, Apply Match; masks; effect presets |
 | `graphics` (83), `captions` (23), `transcript` (14), `tts` (7) | Essential Graphics titles, shapes, templates, rolls; captions and subtitles; speech to text; text to speech |
 | `mixer` (20), `clipMixer` (4), `essentialSound` (9), `audio` (5) | track mixer with automation, inserts, sends; clip mixer; dialogue/music repair and ducking; voice-over |
 | `markers` (33), `playhead` (14), `source` (7) | markers, In/Out; moving the playhead; the Source monitor |
 | `export` (19), `media` (17), `multicam` (35) | export presets and queue, quick export; offline media, relink, proxies; multicam angles and cuts |
+| `script` (29, from 0.21) | Lined Script: a screenplay as a project item, with setups (slates), takes tied to footage, and marks that tie a line to a moment of a take |
+
+**Lined Script** (tested on 0.21.1): `script.importText {name, text}` makes a Script item with one line per text line (`script.inspect
+{item}` → `document.lines` with ids, `slates`). `script.addTake {item, source, startLine, endLine}` makes a new setup named after the
+footage; with `slate` (from `script.addSlate`) it joins that setup, and then takes no `x`. `script.addMark {item, take, line, sourceTime}`
+(ticks only) ties a line to a source time; `script.cueLine {item, take, line}` then opens that take in the Source monitor at the mark's
+time, without playing. Colours are names (`Default`, `Blue`…), not hex. `script.rebindTake` to other footage is refused without
+`discardMarks: true`; `media.relink` of an item to different footage is refused while a take on it has marks, even with `force`, until
+`confirmScriptSameFootage: true` is added (marks kept). In `splitLine` and `mergeWithPrevious`, `text` is the line's own text as it
+should stand before the split or merge (the editor's buffer), not text to add. Each command is one undo step; scripts save in the project.
 
 `history.list`, `state.inspect`, `events.list`, `jobs.list`, `perf.stats`, `scopes.read` and `metadata.get` help while scripting. Control
 methods beyond commands: grep `craft.py filmcraft docs` for `| \`ui.`.
@@ -144,7 +166,7 @@ methods beyond commands: grep `craft.py filmcraft docs` for `| \`ui.`.
 ## Headless
 
 `filmcraft-cli` ships separately on macOS (`filmcraft-cli-<version>-macos-universal.zip` in the GitHub release; the `.app` holds only the
-desktop app), installed at `~/.local/bin/filmcraft-cli` by `update_craft_cli.py filmcraft`. Its catalogue is the app's, all 718 commands.
+desktop app), installed at `~/.local/bin/filmcraft-cli` by `update_craft_cli.py filmcraft`. Its catalogue is the app's, all 748 commands.
 
 ```bash
 filmcraft-cli --demo --save-as p.fcproj exec file.newBin name=Selects     # a project to work on, from the built-in demo
@@ -153,19 +175,32 @@ filmcraft-cli --project p.fcproj --save run script.jsonl                   # lin
 filmcraft-cli --project p.fcproj inspect sequence --compact                # tracks, items, markers as JSON (ticks: 254016000000 per second)
 filmcraft-cli --project p.fcproj render --seconds 2 --out f.png --scale 0.5   # one Program frame
 filmcraft-cli --project p.fcproj export out.mp4 --start 1 --end 5 --scale 0.5 # format from the extension; waits for the job
+filmcraft-cli --project p.fcproj export out.mov --preset "Apple ProRes 422 LT" # a preset from `export --list-presets [query]`
+filmcraft-cli --project p.fcproj --save import a.mp4 b.wav                 # into the project; prints the new item ids
 filmcraft-cli probe out.mp4 --compact                                      # codec, size, duration (ticks)
 filmcraft-cli commands razor; filmcraft-cli describe timeline.razor        # the catalogue
 filmcraft-cli mcp --project p.fcproj                                       # MCP on stdio, in-process: no window
 ```
 
-All tested on 0.20.1 (checked with `inspect`, `probe`, a rendered frame and a measured WAV). Add `--data-dir DIR` to keep a run away from the
-person's export presets.
+All tested on 0.21.1 (checked with `inspect`, `probe`, ffprobe, a rendered frame and a measured WAV). Add `--data-dir DIR` to keep a run
+away from the person's export presets.
+- **An option it doesn't know is ignored without a word** (`--bogus-flag` exits 0; so does a mistyped one): check the result, not the exit code.
+- **Export options** (tested): `--format` wins over the extension and the right one is appended (`x.bin` → `x.bin.mp4`; `.aiff` → `.aif`);
+  formats also include `apv`, `mjpeg`, `mxf-op1a`, `mxf-opatom` (audio in `_A1.mxf`, `_A2.mxf` beside it), `tiff`, `bmp`. A custom range is
+  `--start S --end S` (with or without `--range custom`; `--range 2.5-3.5` is refused); `--range workArea` needs a work area. `--settings`
+  takes the keys of `exec export.presets.get name=…` → `settings` (`{"frameSize":[320,180],"includeAudio":false}`), not `width`/`height`.
+  `--quality` changes MJPEG, not H.264. `--no-audio`, `--gpu-rendering off` and `--queue` behave as the help says.
+- **Offline media:** `export` and `render` still write the file, with placeholder frames, and exit 1 naming the items on stderr;
+  `--allow-offline` makes that exit 0. `run --keep-going` carries on past a failing line but still exits 1.
+- `probe FIRST.png --image-sequence` counts the frames and lists missing numbers; `render` is refused with `--bridge`.
 - **`--save` / `--save-as` write only after `exec` or `run`**: after `inspect` nothing is saved.
-- `markers.add` with a top-level `seconds: 2.0` lands at 2 s; it's a `{"seconds"}` object as `time` that falls back to 0 (pitfalls below).
+- `markers.add` with a top-level `seconds: 2.0` lands at 2 s; it's a `{"seconds"}` object as `time` that is ignored (pitfalls below).
 - **MCP exports are jobs.** `command_run {id: "file.exportMedia", params: {path, …}}` returns `{job}` at once; poll `jobs.list` until that job's
   `finished` is true before ending the session, or the export dies with it (an empty or missing file). There is no `jobs.wait`.
-- MCP tools: `command_run`, `command_batch`, `sequence_inspect`, `project_inspect`, `media_import`, `render_frame {seconds, max_side}` (returns
-  the image inline; it takes no path), plus `ui_*` tools that need the app.
+- MCP tools: `command_list {filter, enabled_only}`, `command_run`, `command_batch {steps, stop_on_error}`, `doc_inspect` (project and
+  sequence), `sequence_inspect`, `project_inspect`, `media_import {paths, image_sequence}`, `render_frame` / `render_preview {seconds,
+  max_side}` (return the image inline; they take no path), plus `ui_*` tools (`ui_control {method, params}` reaches any control method)
+  that answer only with `mcp --bridge`. A custom export range over MCP is `range: "custom", startSeconds, endSeconds`.
 - **No folder confinement:** `mcp` has no `--automation-*-root` options, so it can read and write anywhere. Give it absolute paths in a folder
   made for the job.
 
@@ -184,15 +219,17 @@ renders the sequence. `craft.py filmcraft how WORDS` gives the menu path and sho
 
 - **`file.newProject` replaces the open project without asking**, unsaved changes and all (tested; nothing was left in
   `file.recoveryList`). Treat `file.openDemoProject` the same way. Check `status` → `dirty` and save first, and never run them on the person's project without asking.
-- **`file.open` with unsaved changes** returns `{"dialog": "openProject"}` and shows a Save Project prompt (`openProject.save`, `.dontSave`,
-  `.cancel` in `ui.elements`) that `ui.inspect` → `dialog` doesn't report; `c.open` refuses in that case. Answer it with `ui.click`, or save first.
+- **`file.open` replaces the open project without asking too** (0.21.1, tested: unsaved edits gone, nothing in `file.recoveryList`;
+  0.20.1 showed a Save Project prompt, `{"dialog": "openProject"}`). Check `dirty` and save first.
 - **Dialogs live in `ui.inspect` → `ui`** (`clip_dialog`, `color_dialog`, `sequence_settings`…), not in `dialog`. `craft.py filmcraft dialog`
   looks there and at on-screen `<name>.ok/.cancel` buttons.
-- **Commands with a dialog open it when called without params** (`clip.audioGain`, `clip.speedDuration`, `sequence.settings`, the render
-  commands…; 19 in the sweep). Always pass the params.
+- **Called without params, a command with a dialog now runs with its defaults** (0.21.1, tested: `clip.nest {}` nests the selection,
+  `sequence.addTracks {}` adds a track; 0.20.1 opened the dialog). Only `sequence.renderInToOut`, `renderEffectsInToOut` and `renderAudio`
+  still open one. Always pass the params; for the dialog itself use `ui.menu.invoke`.
 - **Native file panels block the whole app.** `graphics.newFromFile` without a `path` (and other import-like calls without one) opens the macOS
   Open panel; until it is closed nothing on the channel answers, `ui.inspect` included. Always pass paths.
-- **`graphics.newText` and `markers.add` ignore a `{"seconds"}` time object** and put the title or marker at 0: give ticks.
+- **A `{"seconds"}` object as `time` is ignored** by `graphics.newText`, `markers.add`, `timeline.place` and `timeline.razor`, which then
+  act at the playhead: give ticks, or the top-level `seconds` / `frame` where the doc lists them (see Time above).
 - **Saves don't create folders** ("No such file or directory"); `file.exportMedia` and `file.exportFrame` do.
 - **Stills keep their pixel size** in a larger sequence: `clip.fillFrame` / `clip.fitToFrame`. **Image sequences run at 29.97 fps** whatever
   the sequence's rate, with no setting to change it over the channel; 48 frames last 38 frames of a 24 fps sequence.
