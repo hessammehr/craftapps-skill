@@ -29,7 +29,7 @@ SKIP = re.compile(r"quit|exit|close|crash|^help\.|discord|website|github|update|
 # per app: commands that pick or write files through a native panel the channel can't close, or reshape the window
 APP_SKIP = {
     "pdfcraft": re.compile(r"^create\.(file|multiple|multiple_separate|images|clipboard)$|attach$|^edit\.image$|^page\.(insert|extract|split|combine)$|merge_data"
-                           r"|recognize_batch|^view\.(full_screen|toggle_interface|read_mode|split)$|^ocr\.correct$|summarize|^a11y\.report$|^optimize\.|^sign\.(digital|certify)"),
+                           r"|recognize_batch|^view\.(full_screen|full_screen_with_menu_bar|toggle_interface|read_mode|split)$|^ocr\.correct$|summarize|^a11y\.report$|^optimize\.|^sign\.(digital|certify)"),
     # never record, arm or monitor inputs (it opens the microphone), nor start playback or change audio and MIDI devices
     "soundcraft": re.compile(r"record|input_monitor|^transport\.(play|toggle|pause|half_speed|play_selection)$|^edit\.play_timeline$"
                              r"|^setup\.(hardware|playback_engine|peripherals|disk_allocation|midi_)|^session\.(new|revert)$"),

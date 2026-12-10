@@ -1,6 +1,7 @@
 """PdfCraft: state, files, pictures and the page outline for craft.py, over its UI control channel (ui.*)."""
 import base64
 import builtins
+import os
 import time
 
 
@@ -18,6 +19,10 @@ def state(c):
     docs = u.get("documents") or []
     active = next((d for d in docs if d.get("active")), None)
     a = u.get("active") or {}
+    if not (u.get("dialog") or u.get("close_prompt") or u.get("password_prompt")):  # confirmations ("Delete page?") aren't in ui.state
+        box = (c.call("ui.inspect", {"role": "Dialog"}, check=False) or {}).get("widgets") or []
+        if box:
+            u["dialog"] = box[0].get("label") or "dialog"
     return {"document": active and (active.get("path") or active.get("name")), "dirty": bool(active and active.get("dirty")),
             "documents": [d.get("path") or d.get("name") for d in docs], "tool": u.get("quick_tool"),
             "selection": a.get("selected_pages") or ([a["selected_comment"]] if a.get("selected_comment") else []),
@@ -40,19 +45,56 @@ def open(c, path):  # noqa: A001
     return r
 
 
+def _pick(c, answer, command, done, what):
+    """Answer the native file panel `command` opens: ui.pick must be sent first (it answers the NEXT panel; sent after, the
+    panel is already open and out of reach). An options dialog that comes first (Export to text…) is confirmed as it stands."""
+    c.call("ui.pick", answer)
+    c.run(command)
+    for i in range(240):
+        if done():
+            return
+        if i == 2 and (_ui(c).get("dialog") or "").startswith(command):
+            c.call("ui.key", {"key": "Enter"})
+        time.sleep(0.25)
+    raise RuntimeError(f"{command}: {what} didn't appear within a minute. If the command opened no file panel, the answer is still queued "
+                       "and the next panel will take it: check `status` (notice, dialog) before another command that opens one")
+
+
 def save(c, path=None, **kw):
-    """Saves the active document in place (an incremental update). Save As opens a native panel the channel can't reach:
-    copy the file first and edit the copy."""
+    """In place (an incremental update), or with a new `path` through Save As (a full rewrite; an existing file is replaced unasked)."""
     u = _ui(c)
     cur = next((d for d in u.get("documents") or [] if d.get("active")), None)
-    if path and cur and path != cur.get("path"):
-        raise RuntimeError(f"PdfCraft saves only in place over the channel ({cur.get('path')}): copy the file to {path} first, open the copy, edit, save")
-    return c.run("file.save")
+    if not path or (cur and cur.get("path") and os.path.realpath(path) == os.path.realpath(cur["path"])):
+        return c.run("file.save")
+    path = os.path.abspath(os.path.expanduser(path))
+
+    def done():
+        d = next((d for d in _ui(c).get("documents") or [] if d.get("active")), None)
+        return bool(d and d.get("path") and os.path.realpath(d["path"]) == os.path.realpath(path) and not d.get("dirty"))
+    _pick(c, {"save": path}, "file.save_as", done, path)
+    return {"saved": path}
+
+
+_EXPORTS = {".docx": "export.docx", ".pptx": "export.pptx", ".html": "export.html", ".htm": "export.html", ".rtf": "export.rtf", ".txt": "export.text"}
 
 
 def export(c, path, **kw):
-    raise RuntimeError("PdfCraft's exports (export.*, print) open native file panels the channel can't reach. "
-                       "Use `render` for page pictures, or pdfcraft-cli for files")
+    """By extension: .docx, .pptx, .html, .rtf, .txt (all pages). Page images: `render`, or export.image with ui.pick {folder}."""
+    path = os.path.abspath(os.path.expanduser(path))
+    cmd = _EXPORTS.get(os.path.splitext(path)[1].lower())
+    if not cmd:
+        raise RuntimeError(f"PdfCraft exports {', '.join(_EXPORTS)} this way. For page pictures use `render`, or ui.pick {{folder}} then export.image "
+                           "(it writes <name>_page_N.png there); other conversions: pdfcraft-cli")
+    made, answer = path, {"save": path}
+    if cmd == "export.text":  # asks for a folder and writes <document name>.txt into it
+        cur = next((d for d in _ui(c).get("documents") or [] if d.get("active")), None) or {}
+        made = os.path.join(os.path.dirname(path), os.path.splitext(cur.get("name") or "")[0] + ".txt")
+        answer = {"folder": os.path.dirname(path)}
+    before = os.path.getmtime(made) if os.path.exists(made) else None
+    _pick(c, answer, cmd, lambda: os.path.exists(made) and os.path.getmtime(made) != before and not _ui(c).get("progress"), made)
+    if made != path:
+        os.replace(made, path)
+    return {"exported": path}
 
 
 def _png(r, path):
@@ -170,7 +212,12 @@ def drag_on_page(c, page, start, end, steps=20):
     a, b = page_point(c, page, *start), page_point(c, page, *end)
     c.call("ui.move", {"x": a[0], "y": a[1]})
     time.sleep(0.2)
-    r = c.call("ui.drag", {"from": a, "to": b, "steps": steps})
+    c.call("ui.click", {"x": a[0], "y": a[1], "hold": True})  # 0.23 dropped ui.drag: press and hold, move, release
+    try:
+        for i in range(1, steps + 1):
+            c.call("ui.move", {"x": a[0] + (b[0] - a[0]) * i / steps, "y": a[1] + (b[1] - a[1]) * i / steps})
+    finally:
+        r = c.call("ui.release", {"x": b[0], "y": b[1]})
     time.sleep(0.4)
     return r
 
