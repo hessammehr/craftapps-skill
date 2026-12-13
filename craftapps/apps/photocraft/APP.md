@@ -7,8 +7,8 @@ Photoshop's vocabulary with the person. Read `SKILL.md` first; this file is what
 - **Auth:** a token file, created by `launch` and read by `craft.py`. A running instance's token path is taken from its command line.
 - **File access:** channel paths must be under the folders given at launch (home by default, `--roots DIR` to narrow). Relative paths are relative to that root.
 - **Grouping:** none in the GUI: each command is one history state. `c.seq` undoes its own steps on failure. `history.newSnapshot` marks a point; `history.selectState` jumps back.
-- **Surface:** `craft.py photocraft families`. Sweep of 0.24.4: 1038 commands, 822 run or refuse with a stated reason on a scratch image, 216 skipped for outside effects, none hung.
-- **Its own guide:** PhotoCraft's MCP server sends a short `instructions` text and an `agent_folders` tool (see Headless); it has no `skill` subcommand. Nothing in it contradicts this file.
+- **Surface:** `craft.py photocraft families`. Sweep of 0.24.6: 1041 commands, 824 run or refuse with a stated reason on a scratch image, 217 skipped for outside effects, none hung.
+- **Its own guide:** PhotoCraft's MCP server sends a short `instructions` text and an `agent_folders` tool (see Headless); it has no `skill` subcommand. Nothing in it contradicts this file (0.24.6).
 
 ## How a document works
 
@@ -35,6 +35,7 @@ c.export("/abs/micrograph_annot.png")                                  # a flatt
 ```
 
 Bringing in another image: `file.placeEmbedded` is disabled over the channel. Open it as its own document, then `layer.copyToDocument` into the target, then close the source.
+`layer.copyToDocument` leaves the **destination** document active: activate the source again before working on it.
 
 ## Driving the GUI
 
@@ -77,6 +78,19 @@ Added in 0.24 (tested on 0.24.4):
 - **Actions library:** `actions.clearAll`, `actions.reset` and `actions.replace` need `"confirm": true`; `actions.undoLibrary` takes the last of them back (it is not in History).
 - **Free Transform on the canvas:** `edit.freeTransform` (live app only, not in the CLI's list) starts the session and returns its box; a `ui.pointer` drag inside the box moves it, then `ui.key {"key": "Enter"}` commits one History state and `"Escape"` drops it. For a known result use `edit.transform`.
 
+Added in 0.24.6 (tested):
+
+- **Shape attributes:** `layer.copyShapeAttributes {layer}`, then `layer.pasteShapeAttributes` puts that fill and stroke on the given or selected layers in one step.
+  If any selected layer is not a shape layer, the paste is refused for all of them.
+- **Raw files to JPEG/PNG/TIFF in a batch:** `file.rawSaveImages` is disabled over the channel and in `serve`; run it with
+  `photocraft-cli run --new '{"width":8,"height":8}' --cmd file.rawSaveImages --params '{"files":[{"path":"/abs/a.dng"}],"options":{"destination":"newLocation","folder":"/abs/out","format":"png"}}'`.
+  The default writes a JPEG beside each raw. It never overwrites: a taken name is listed under `errors` and nothing else stops.
+  Name `parts` take tagged forms: `[{"Text":"dev-"},{"Name":"AsIs|Lower|Upper"},{"Serial":{"digits":3}}]` with `begin` as the first number.
+  Unknown keys in a file's `settings` are ignored without an error.
+- **Artboard presets:** `layer.new.artboardFromLayers {preset}` takes names such as "iPhone 14", "iPhone 14 Pro Max", "iPhone 8/7/6", "Android 1080p", "iPad Pro 12.9",
+  "Web 1920", "Instagram Post", "Letter" and "A4". No command lists them, and an unknown name is refused without listing them either. The board is centred on the layers.
+  A board that would start above or left of the canvas grows the canvas there and moves every layer by the same amount.
+
 ## Headless
 
 ```bash
@@ -84,7 +98,7 @@ photocraft-cli run in.png --cmd filter.blur.gaussianBlur --params '{"radius": 4}
 photocraft-cli info in.png                                                                        # document JSON
 photocraft-cli batch …; photocraft-cli convert a.psd b.png; photocraft-cli droplet …; photocraft-cli commands
 photocraft-cli serve --port P                                                                     # a headless session on the same protocol, with `batch {steps}`, `doc.place`, `doc.render`
-photocraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR              # MCP on stdio, headless; tested on 0.24.4
+photocraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR              # MCP on stdio, headless; tested on 0.24.6
 ```
 
 **Always pass `--headless` to `mcp`.** From 0.24, without it the server works in the person's open PhotoCraft window once they have allowed agents
@@ -125,5 +139,9 @@ Tools on the left, options bar along the top, panels on the right (Color, Proper
 - **Commands fail on the wrong layer kind** ("layer 29 is a Pixel layer, not a shape layer"; "filters need a pixel layer (active layer is a Type layer)"), and a pixel tool
   driven with `ui.pointer` on a type or shape layer opens a Rasterize prompt instead of painting: select the right layer first.
 - **Exports show a toast** in the window ("7 layer(s) flattened"); that's expected, and it doesn't change the document.
+- **`select.transformSelection` `x`/`y` move by that amount,** the same as `dx`/`dy`, not to that position.
+- **Video layers:** `layer.videoLayers.newVideoLayerFromFile {path}` is disabled over the channel. It works in `photocraft-cli run`, but it decoded only an animated GIF;
+  MP4 and MOV (H.264, MJPEG, ProRes) failed with "unrecognized image format" (0.24.6). `layer.videoLayers.interpretFootage {fps}` stores the rate on the layer
+  (`info` shows `video.fps`), but the clip's length and the frame shown at a given time stay the same.
 - **`select.deselect` errors with no selection**, so check `status` first in scripts.
 - **Type:** `fontStyle` selects Bold (`"style"` is ignored); `y` is the baseline of the first line.
