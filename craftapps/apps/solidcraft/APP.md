@@ -9,7 +9,7 @@ features, weldments, motion studies and rendering. Read `SKILL.md` first; this f
 - **Grouping:** `engine.batch` (`c.batch`) rolls everything back on failure (at most 10,000 commands); each step stays its own undo entry.
   `edit.checkpoint` (no name: keep the id it returns) → `edit.restore_checkpoint` returns to a point, undo history included (`solidcraft-editing`
   says how checkpoints are used up).
-- **Surface:** `craft.py solidcraft families` (0.60.1: 1,141 commands). Sweep (0.60.1): 917 run or refuse with a stated reason on a scratch part, 224 skipped for outside effects, none hung.
+- **Surface:** `craft.py solidcraft families` (0.61.0: 1,144 commands). Sweep (0.61.0): 920 run or refuse with a stated reason on a scratch part, 224 skipped for outside effects, none hung.
 
 ## Start with SolidCraft's own guides
 
@@ -21,15 +21,15 @@ that fits before that kind of task.** This file covers the rest: getting in, the
 |---|---|
 | `solidcraft-modeling` (+ `reference.md`) | any new part: work the numbers out first, build in a few staged batches, check each stage with a measure against your own figures; plane orientations, predictable ids, tolerances, print preparation |
 | `solidcraft-editing` | changing a design: feature inputs are parameters (`parameters.list {filter: "feature"}`), inserting a feature earlier, checkpoints, crash recovery |
-| `solidcraft-checking` (+ `reference/porting.md`) | what SolidCraft doesn't check for you (parameter ranges, every value of a choice, `compare_step`), designs kept in git as `.json`, porting from build123d, CadQuery, OpenSCAD or STEP |
+| `solidcraft-checking` (+ `reference/check-loop.md`, `reference/porting.md`) | the build, check, fix loop and the command that answers each check (0.61); what SolidCraft doesn't check for you (parameter ranges, every value of a choice, `compare_step`), designs kept in git as `.json`, porting from build123d, CadQuery, OpenSCAD or STEP |
 | `solidcraft-mechanisms` (+ `reference.md`) | assemblies: grounding, joints and their origins, motion links, closed loops, motion studies |
 | `solidcraft-sheetmetal` (+ `reference.md`) | flanges, bends, flat patterns, DXF, bend tables (never invent a K-factor) |
-| `solidcraft-reporting` | turning a crash or a wrong result into a bug report; the person approves before anything is filed |
+| `solidcraft-reporting` | turning a crash or a wrong result into a bug report; the person approves before anything is filed (from 0.61 it files from the app with `diagnostics.report_issue`, which uploads the open design unless given `design: false`: read its section 7 first) |
 
-The guides were written against different releases (their own notes: reporting 0.18.2, mechanisms after 0.11.1, checking 0.46.2 and 0.21.0),
-so test before you rely on one fact. Tested on 0.60.1, these have moved on:
+The guides were written against different releases (their own notes: mechanisms after 0.11.1, checking 0.46.2 and 0.21.0),
+so test before you rely on one fact. Tested on 0.61.0, these have moved on:
 
-- `solid.shell` shells a lofted body (a loft from a 40 mm square to a 24 mm circle came back closed at 0.5 to 1.5 mm; 2 mm was refused with
+- `solid.shell` shells a lofted body (a loft from a 40 mm square to a 24 mm circle came back closed at 1 and 2 mm; 0.60.1 still refused 2 mm with
   "a wall of 2 mm does not fit … a wall of 1 mm builds"); the modeling reference says lofted and swept bodies are refused.
 - An edge pick farther than about 5% of the body's size from every edge is refused ("the nearest edge is 50.000 mm away"), as
   `solidcraft-modeling` says; `solidcraft-reporting` still says picks have no limit.
@@ -43,7 +43,7 @@ The guides speak MCP (`batch`, `execute`, `measure`, `inspect_design`, `screensh
 
 1. **The person's window, through MCP.** `solidcraft-cli mcp --connect 127.0.0.1:PORT --token TOKEN`, with the port and token `craft.py` uses
    (`control/current.port`, `control/<port>.token`), puts SolidCraft's MCP server on the open design; `solidcraft-cli mcp setup --live` adds it to
-   an AI client as `solidcraft-live`. The guides' tools then act on what the person has open (0.60.1: `batch` changed a parameter in the window),
+   an AI client as `solidcraft-live`. The guides' tools then act on what the person has open (0.61.0: `batch` changed a parameter in the window),
    with `assistant_*` tools for SolidCraft's own chat. The way to model with the guides in someone's design; it can't click.
 2. **The person's window, through the control port (`craft.py`):** everything the window does, clicks and dialogs included (Driving the GUI). The
    guides' tools map to it: `execute`/`call_command` → `c.run(id, params)`; `batch` → `c.batch([(id, params), …])`; `measure` →
@@ -54,7 +54,7 @@ The guides speak MCP (`batch`, `execute`, `measure`, `inspect_design`, `screensh
 ## Whole-task recipe (tested)
 
 A design is a timeline: sketch → feature → body, recomputed when a parameter or feature changes, so the valuable output is a model that can still
-change. Building a part through `craft.py` in the modeling guide's stages, with `c.batch` (0.60.1):
+change. Building a part through `craft.py` in the modeling guide's stages, with `c.batch` (0.61.0):
 
 ```python
 c = Craft("solidcraft")
@@ -97,6 +97,13 @@ board goes in `set`, `path` and `outline` are refused); weldment end plates (`fr
 index of the member's end face from `model.faces`: a point in a tube's hollow is refused as "the selected planar face no longer exists") and
 `frame.trim {to: [{point | line | surface | body}]}`; a sheet-metal corner closed (`sheet.corner_join {covering, covered}`, each the edge
 between a flange's inner bend face and its inner wall, named `F3:bend.inner:…|F3:top:…` in `model.edges`).
+
+Tested in 0.61.0: what the kernel stores for one face (`inspect.face_kernel_info {body, face}`, the index from `model.faces`: surface label,
+NURBS net, tolerance, the feature that built it) and every face coloured by surface type (`inspect.surface_types`, which `c.render` shows);
+a Form made symmetric (`form.prototype.make_symmetric`, which reports the controls it moved); a cable leaning on a planar wall through a
+motion (`route.check {route, joint, from, to, wall}`: `shape.wall` gives the contact at each pose, and a pose where the wall passes through an
+anchor or the cable would lie along it is refused for that pose only); ribs and webs grown to both sides (`symmetric: true`); an extrude's second
+side (`to2`) and a revolve's end (`to`) on a plane or construction point they follow when it moves.
 
 ## Driving the GUI
 
@@ -145,7 +152,7 @@ Views side by side: `tab.view.pop_out` needs a second view in the main window fi
 
 Control methods beyond commands (`ui.*`): grep `craft.py solidcraft docs` for `| \`ui.`.
 
-## Drawings (0.60.1, tested live and headless)
+## Drawings (0.61.0, tested live and headless)
 
 A drawing lives inside the design file and follows the model. Views, dimensions and notes are addressed by the ids the replies give.
 
@@ -198,8 +205,8 @@ solidcraft-cli commands                                         # the catalogue,
 solidcraft-cli check part.sc                                    # Check Drawing on each drawing in the design; exit code 1 when it finds anything
 ```
 
-All tested (0.60.1). `run --in design.sc` applies a script to an existing design, which suits batch variants; drawing commands work in a script too
-(`drawing.create`, then `drawing.export` with `sheet: "Sheet 1"` and a `path`: without `sheet` it is refused, 0.60.1). Also tested: `exec [--in F]
+All tested (0.61.0). `run --in design.sc` applies a script to an existing design, which suits batch variants; drawing commands work in a script too
+(`drawing.create`, then `drawing.export` with `sheet: "Sheet 1"` and a `path`: without `sheet` it is refused, 0.61.0). Also tested: `exec [--in F]
 [--save F] COMMAND 'JSON'` (one command), `commands FILTER` and `commands --id COMMAND` (its JSON Schemas), `--param NAME=EXPR` and `--params-file`
 on `run`, `eval` and `snapshot` (later picks in the script stay where they were written, so a moved edge can fail them), `snapshot --section z=4
 --transparent --body NAME:color=#rrggbb`, `render` (path-traced; `--samples` needs `--progressive`), `textconv` (a design as text for git diff),
@@ -258,7 +265,7 @@ run `timeline.compute_all` after opening it. In version 0.60.1 these needed chec
   A design holding an 8M-triangle mesh saves (0.45.0 refused 6.9M).
 - **Kernel refusals and hangs:** the booleans, fillets (curved and smooth edges included), holes, combines and extrude cuts that failed or hung
   in earlier versions now match FreeCAD, and in 0.58 shells of lofted bodies work too (0.49.1: "the offset is refused … no certified bound"). Modelling
-  calls no longer hang (0.60.1 probes), but an STL export at a fine chord gave no answer in 400 s on one body (0.50.0, see Pitfalls).
+  calls no longer hang (0.61.0 probes), but an STL export at a fine chord gave no answer in 400 s on one body (0.50.0, see Pitfalls).
   Headless nothing can be cancelled: give each call a time limit (above). Live, see "A call over 60 s" in Pitfalls.
 
 These change from release to release: test before working around them, and drop a workaround once it is no longer needed.
@@ -293,10 +300,11 @@ Inserting and placing linked designs is in `solidcraft-mechanisms`; saving witho
 - **A covered window draws no frames:** `ui.screenshot` fails and clicks wait. `ui.render` still works: it shows the model in the window's theme, and `ui.set {"dark": false}` gives a light background for print.
 - **Status messages** can report old errors; read `ui.inspect` → `dialog.error` and the reply of your own call, not only the status line.
 - **Long sessions:** once about 32 designs have been opened in one run of the app (closed ones count), `panel.*` and `layout.get/reset` refuse with
-  `collection_limit: retained document owner cap`. Modelling commands still work. Restarting the app clears it (0.45.0 to 0.60.1).
+  `collection_limit: retained document owner cap`. Modelling commands still work. Restarting the app clears it (0.45.0 to 0.61.0).
 - **Quitting:** `craft.py solidcraft call app.quit` (a control method: `run app.quit` is refused as an unknown command, 0.60.1).
 - **`app.quit {force: true}` with unsaved changes leaves a recovery entry,** which prompts at the next start. Save first, or clear your own with `doc.recovery_list` and `doc.recovery_discard {id}`.
-- **`--isolated`** still writes token, session and recovery files to the real SolidCraft folder.
+- **`--isolated`** still writes token, session and recovery files to the real SolidCraft folder, and reads them: an isolated instance can start with
+  the person's own "Recover unsaved design?" prompt. Answer `ui.recover {action: "later"}`, which keeps their entries; never `recover` or `discard` (0.61.0).
 - **`save` over an existing file** leaves the previous version beside it as `.sc.bak`. Delete your own in batch work; they add up.
 - **`file.export_stl {quality}`** sets the chord relative to each body's size (`standard` 2e-4, `fine` 5e-5, `finest` 1e-5: `standard` is 0.17 mm
   on an 848 mm body, `fine` makes millions of triangles of small detailed parts). For measuring or comparing with another CAD's STL, pass `chord`
@@ -331,7 +339,7 @@ Inserting and placing linked designs is in `solidcraft-mechanisms`; saving witho
 - **`canvas.insert` / `canvas.decal`** take only `path` (`data` is refused); `solidcraft-cli snapshot` draws neither.
 - **`mesh.reduce`** stops well short of small targets on prismatic meshes and says so in `warning`.
 - **Units:** a bare number is in the design's units for feature sizes (mm by default; in an inch design `distance: 1` is 25.4 mm), and in
-  millimetres for sketch coordinates and world points (0.60.1). Say `"2 in"` when you mean it.
+  millimetres for sketch coordinates and world points (0.61.0). Say `"2 in"` when you mean it.
 - **A call over 60 s** (a 150-tooth helical `gear.insert` took 65 s) comes back as an error, `timeout: … is still running in the app and will
   still apply`. It has not failed: don't send it again. Other calls on that connection are refused as `busy` until it ends;
   `control.pending` gives its result, and `control.running` (which answers at once, from any connection) shows what the app is doing.
