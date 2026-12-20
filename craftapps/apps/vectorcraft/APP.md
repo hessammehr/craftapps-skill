@@ -9,7 +9,7 @@ DXF and `.vectorcraft`. Use Illustrator's vocabulary with the person. Read `SKIL
 - **Grouping:** `command.batch` is atomic and one undo step; `edit.undoGroup.begin/end` groups anything, with Python logic between.
 - **More here:** `recipes.md` (tested snippets), `manual-howto.md` (task → tool/menu for teaching), `protocol.md` (methods),
   `tools.py` (TikZ arrows, SVG units). Worked reasoning: the workflows below.
-- **Surface:** `craft.py vectorcraft families`. Sweep of 0.25.3: 1,685 commands, 1,000 run or refuse with a stated reason on a scratch document, 685 skipped for outside effects, none hung. `vectorcraft-cli commands` lists the same commands (plus `file.export`), but it has no window: the 540 marked `"ui": true` (dialogs, panels, tool options) are refused headless.
+- **Surface:** `craft.py vectorcraft families`. Sweep of 0.26.0: 1,718 commands, 1,015 run or refuse with a stated reason on a scratch document, 703 skipped for outside effects, none hung. `vectorcraft-cli commands` lists the same commands (plus `file.export`), but it has no window: the 554 marked `"ui": true` (dialogs, panels, tool options) are refused headless.
 - **Its own guides:** see “VectorCraft's own guides” below before writing a long script.
 
 ## Whole-task recipe (tested)
@@ -133,6 +133,8 @@ When a target revision exists (or the user describes one):
   size **unitless with 1 unit = 1 pt** (as Illustrator does). Browsers/Inkscape read that as px, so the figure
   shows at 75 % size. **Always run `apps/vectorcraft/tools.py svgunits out.svg mm`** (or `pt`) after exporting an SVG meant for
   papers or Inkscape. It reopens in VectorCraft at the same size (tested).
+  A plain unitless SVG reopens at 1 unit = 1 pt only while File Handling's SVG sizing is legacy (the default): `document.open
+  {svgSizing: "standard"}`, or that preference, reads it at 75 % (tested on 0.26.0); after `svgunits` it opens at its true size either way.
   `svg: {preserveEditing: true}` embeds the native document so VectorCraft reopens it losslessly (bigger file).
   `svg: {outlineText: true}` for no-font-dependency output.
 - **PDF** `document.export {path: "…pdf"}` or `document.exportPdf {path, range, standard, …}`. **PNG**
@@ -156,8 +158,9 @@ vectorcraft-cli commands                                             # the catal
 vectorcraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR   # MCP on stdio: tool command_run {id, params}
 ```
 
-All tested on 0.25.3. `run` prints one JSON result per step and takes `--commands steps.json` for longer scripts; `vectorcraft-cli info FILE` gives a
-file's artboards, object kinds and fonts (missing ones marked) without opening it anywhere, and `thumbnail IN OUT.png` a quick look.
+All tested on 0.26.0. `run` prints one JSON result per step and takes `--commands steps.json` for longer scripts; `vectorcraft-cli info FILE` gives a
+file's artboards, object kinds and fonts (missing ones marked) without opening it anywhere, and `thumbnail IN OUT.png` a quick look (from 0.26 a
+document saved with `preview: true` gives it from the stored preview: 0.1 s instead of 1.5 s). `convert … x.vectorcraft --compress` writes it gzipped.
 **Plain `mcp` goes to the person's open VectorCraft window** whenever they have turned on *Preferences › AI Integrations › Let AI agents use this
 window* (off by default; it may also start the app when it is closed). Pass `--headless`, or the roots, which imply it, to keep off the person's app.
 With roots, any read or write outside them is refused ("automation path rejected"). That switch is the person's: `prefs.agents` reads it but refuses
@@ -177,8 +180,30 @@ rather than here:
   `vectorcraft://command/{id}`, `vectorcraft://effect/{id}`, `vectorcraft://object/{id}`.
 - In the app, `learn.list` / `learn.show {tutorial}` return the Learn panel's tutorials as numbered steps: ready-made wording for teaching.
 
-Outdated in the guides (tested on 0.25.3): `variables-bind` says to switch data sets with `dataset.apply`, which does not exist: use
+Outdated in the guides (still so on 0.26.0): `variables-bind` says to switch data sets with `dataset.apply`, which does not exist: use
 `dataset.select`, `dataset.next` or `dataset.prev`.
+
+## New in 0.26 (each tested; `craft.py vectorcraft params <command>` has the details)
+
+- **Connectors that follow their boxes:** `connector.create {start: {object, port}, end: {object, port} | [x, y], route: "straight"|"curved"|"elbow",
+  arrow: true}` (ports top, right, bottom, left, center). It stays attached through moves, group moves and a save and reopen
+  (`connector.get {id}`). Shapes and paths have ports; type and groups do not ("no connector ports"). It takes the current paint (fact 4)
+  and draws its head with `arrowAlign: "extend"`, so the tip runs into the box: follow it with `paint.setStroke` and
+  `stroke.set {arrowAlign: "tip"}` (with ids and `objectOnly`). An elbow between two same-side ports (bottom to bottom) runs straight along the edges.
+- **Repeat art across a shape:** `object.repeater.make {ids: [boundary, motif], boundary, spaceX, spaceY, shiftX, angle, clipped}` fills the
+  boundary path with a grid of the motif; `object.repeater.options` changes it live. The boundary becomes the clip and loses its own fill and stroke.
+- **A box behind a label in one object:** `text.createInPath {path, mode: "area", …}`, then `select.typePath {ids: [text]}`: the
+  following `paint.setFill` / `paint.setStroke` / `stroke.set` paint the frame and leave the characters' colour alone.
+- **Text in a placed image back to live type:** select the embedded image, `type.retype {fonts: ["Arial"], tolerance: 0.03}` (a rendered
+  "Retype me 42" came back as one Arial type object at the right size, above the image).
+- **Contour gradients** (`paint.setFill {gradient: {kind: "contour", stops}, contour: {direction, distance}}`) are refused until
+  `prefs.set {key: "showContourGradient", value: true}`, and SVG export writes them as an embedded PNG. The gradient's key is `kind`: an unknown
+  key such as `type` is ignored and gives a linear gradient without an error.
+- **PostScript:** `file.print {path: "x.ps", level?: 2|3}` writes a PostScript file instead of printing; `print.setup {settings: {ppd: {path,
+  pageSize}}}` takes paper sizes from a PPD (`print.ppd {path}` lists them).
+- **Fonts from drawings:** `document.importFontOutlines {path, characters}` (one artboard per glyph), `document.setFontSettings {family}`,
+  `document.exportFont {format: "ttf"|"otf"|"woff2"|…|"png", path}`. `document.suggestKerning` and `document.groupKerning` only return pairs:
+  pass them as `pairs` to `setFontSettings` or `exportFont`, or the font has no kerning.
 
 ## New in 0.25 (each tested; `craft.py vectorcraft params <command>` has the details)
 
@@ -267,6 +292,8 @@ custom arrowhead: “New in 0.25”).
   `inkscape:groupmode="layer"` become layers.
 - Fonts: missing families appear in `warnings` and render in a fallback. Ask before substituting. Type made
   without `font` uses the app default (Source Sans 3), not the figure's font, so always pass `font`.
+- **A group as clipping path clips to where all its members overlap**, and a compound path of overlapping shapes leaves the overlap
+  out: for the union, `object.pathfinder.unite` the shapes before `object.clippingMask.make` (tested on 0.26.0).
 - `object.setProps {name}` names the object. A text object's tree name is its text.
 - `text.setText` flattens styled runs (coloured letters). To insert or replace part of a styled text use
   `text.editRange {id, start, end, insert}` with **byte** offsets into the UTF-8 text (× is 2 bytes).
