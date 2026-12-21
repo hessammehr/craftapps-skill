@@ -5,7 +5,7 @@ writes `.designcraft`, IDML, PDF (including PDF/X) and EPUB. Use InDesign's voca
 
 - **Port:** only with `--control`, so `craft.py designcraft launch`; no token. If it's running without a port, it has to be saved, quit and relaunched: ask.
 - **Grouping:** steps one by one, one undo entry each. `script.run {text}` takes a JSON array of `{command, params}` (or `command.id {json}` lines) with `$N.path` references, and refuses the whole script before running if a command or parameter is wrong.
-- **Surface:** `craft.py designcraft families`. Sweep of 0.22.0: 768 commands, 514 run or refuse with a stated reason on a scratch page, 254 skipped for outside effects, none hung.
+- **Surface:** `craft.py designcraft families`. Sweep of 0.23.0: 831 commands, 543 run or refuse with a stated reason on a scratch page, 288 skipped for outside effects, none hung.
 - **Upstream agent guide:** `craft.py designcraft docs` fetches `agents.md`, worth reading for data merge, books and alternates.
 
 ## How a document works
@@ -41,6 +41,7 @@ c.save("/abs/layout.designcraft"); c.export("/abs/layout.pdf"); c.render("/abs/p
 ```
 
 **Math:** `uv run <skill>/scripts/latex_math.py '\frac{a}{b}' --app designcraft --font sans --size 14 --x 40 --y 220` places LaTeX as a vector graphic on a baseline.
+**New in 0.23.0 (tested):** `file.exportPng` / `file.exportJpeg` write page or spread images at a ppi; `layout.adjust` is Adjust Layout (resizes pages and scales items, and font sizes with `adjustFontSize`); `layout.pages.moveToDocument` / `copyFromDocument` move pages between open documents; `object.textWrapPath` reads or sets a custom wrap outline (then `path.moveAnchors`/`addAnchor` with `wrap: true` edit it); `object.pdfPage` picks the page a placed PDF shows; `edit.history.go`/`newDocument` are the History panel; saved TOC styles (`toc.style.save`, `toc.generate {style}`) and Entire Book tables of contents.
 **Several images at once:** `place.load {files: [{path}, …]}` queues them in the place cursor, then `place.grid` lays them out inside a rect or `place.contactSheet` puts them all on new pages (both tested, also headless). A graphic placed from a path stays linked (`embed: true` keeps its bytes in the document).
 **From VectorCraft:** export PDF or SVG and `file.place` them (tested), or `ui.paste {text: svg}` for editable paths (needs a visible window).
 
@@ -80,24 +81,27 @@ Control methods: grep `craft.py designcraft docs` for `| \`ui.`.
 designcraft-cli run --cmd 'file.new={"preset":"A4"}' --cmd 'frame.create={"rect":[40,40,300,200],"content":"text"}' --export out.pdf   # tested
 designcraft-cli script job.json --in in.designcraft --save out.designcraft --export out.pdf   # tested; job.json as for script.run, "$0.story" references work
 designcraft-cli commands FILTER; designcraft-cli describe COMMAND; designcraft-cli validate-pdf out.pdf --standard x4
-designcraft-cli app --port P COMMAND JSON      # send one command to a running app (`--method ui.inspect` for a control method); tested
-designcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, own engine; tested on 0.22.0
+designcraft-cli app --port P COMMAND JSON      # send one command to a running app (`--method ui.inspect` for a control method); tested. Always pass --port: the default is 7979
+designcraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, own engine; tested on 0.23.0
 ```
 
 `designcraft-cli script --help` is the built-in guide to script text (line syntax, `$N.path`, `$last`, `${N.path}`, `$$`): read it rather than this file.
 Unlike `script.run`, the CLI's `script` doesn't check the steps first: it stops at the failing step with the earlier ones applied (`--save` and `--export` are then
-skipped; `--keep-going` records the error and carries on). `script --connect PORT` runs the steps in a running app. `run` and `script` take `--sample` for a
-document to try things on, and `--export` also writes `.idml`, `.epub`, `.pptx`, `.png`, `.jpg`; in `run`, `--page N --scale S --pdf-options JSON` apply to the
+skipped; `--keep-going` records the error and carries on). `script FILE --connect PORT` runs the steps in a running app (tested on a `--control` instance). `run` and `script` take `--sample` for a
+document to try things on (`--in`/`--sample` repeat to open several), and `--export` also writes `.idml`, `.epub`, `.pptx`, `.png`, `.jpg`, `.html`, and `.rtf`/`.txt` (the story with the caret or of the selected frame, so `--cmd text.placeCaret` first); in `run`, `--page N --scale S --pdf-options JSON` apply to the
 exports after them and `--all-pages DIR` writes a PNG per page (all tested).
 
-The MCP server describes itself (`instructions`, 26 tools, resources `designcraft://document` and `designcraft://commands`). Headless it offers the document
+**Always pass `--headless` (0.23.0):** plain `mcp` with the roots now works in the person's open DesignCraft window whenever its *Preferences › AI Agents ›
+Let AI agents use this window* is on (or the ArtCraft Launcher's AI agents switch) and its agent folders lie inside the roots; only otherwise is it headless.
+The MCP server describes itself (`instructions`, which name the backend; 27 tools, resources `designcraft://document` and `designcraft://commands`). Headless it offers the document
 tools (`new_document`, `open_document`, `execute {command, params}`, `batch {commands | script}`, `inspect_document`, `get_story`, `set_story_text`, `place_image`,
-`render_page`, `export_png`, `save_document`) and tool input (`select_tool`, `pointer`, `key`, `type_text`, `ime`); the window tools (`screenshot`, `click`,
-`drag`, `menu_list`, `ui_inspect`, `ui_set`, `dialog_*`) answer only with `--connect`. `click` and `drag` take window points: a document point is at
-`(x - view.origin.x) * zoom + canvasRect[0]`, likewise y (from `ui_inspect`; tested). No MCP tool opens a dialog. Paths outside the roots are refused. **`mcp --connect PORT` drives a running app and isn't confined by the
-roots**: don't use it on the person's app without asking.
+`render_page`, `export_png`, `save_document`, `agent_folders`) and tool input (`select_tool`, `pointer`, `key`, `type_text`, `ime`); the window tools (`screenshot`, `click`,
+`drag`, `menu_list`, `ui_inspect`, `ui_set`, `dialog_*`) answer only in a window. `click` and `drag` take window points: a document point is at
+`(x - view.origin.x) * zoom + canvasRect[0]`, likewise y (from `ui_inspect`; tested). No MCP tool opens a dialog. Paths outside the roots are refused. **`mcp --connect PORT` (0.23.0) reaches only a window that serves agents on its
+*Preferences › AI Agents › Control Port*,** inside that window's agent folders; it refuses a window started with `--control` (so any `craft.py launch`
+instance): drive those with `app --port` or `script --connect`. Don't point it at the person's window without asking.
 
-In `/Applications/DesignCraft.app/Contents/MacOS/` on macOS. Its catalogue (570 commands in 0.22.0) leaves out the GUI-only ones: dialogs and panels (`app.*Dialog`, `app.*Panel`), `view.*`, `window.*`, `help.*`, `fit.*` and `color.apply*`.
+In `/Applications/DesignCraft.app/Contents/MacOS/` on macOS. Its catalogue (612 commands in 0.23.0) leaves out the GUI-only ones: dialogs and panels (`app.*Dialog`, `app.*Panel`), `view.*`, `window.*`, `help.*`, `fit.*` and `color.apply*`.
 
 ## Teaching fundamentals
 
@@ -118,10 +122,16 @@ Pages panel for pages and parents, Layers and Properties on the right; as in InD
 - **`columnsKind: "flexibleWidth"` is only stored** (for IDML): the frame keeps its column count however wide it gets.
 - **Headless `file.recovery.save {background: true}` writes nothing:** the CLI exits first. Leave `background` out there.
 - **`edit.pasteImage` of bytes the document already holds** reuses that image and its Links name; `name` is ignored.
-- **`ui.pointer` in a document without facing pages lands half a page width to the right** (0.22.0, also the MCP `pointer` tool, headless too): a drag from
+- **`ui.pointer` in a document without facing pages lands half a page width to the right** (0.22.0 to 0.23.0, also the MCP `pointer` tool, headless too): a drag from
   x 100 on single-page A4 draws at 397.6. Subtract half the page width from x there; facing-page documents are right. Drawn edges can also land a few points off the pointer (snapping): read the bounds back.
-- **Saving to a `.idml` path turns the document into an IDML file** (0.22.0): plain `file.save` then writes IDML again, and refuses while `file.idmlLosses` counts
+- **Saving to a `.idml` path turns the document into an IDML file** (0.22.0 to 0.23.0): plain `file.save` then writes IDML again, and refuses while `file.idmlLosses` counts
   editorial notes or endnotes unless `allowLoss: true`. To keep working in `.designcraft`, use `file.exportIdml` or `file.saveACopy`.
 - **Missing links without the files on disk:** `links.relinkFiles {files: [{name, base64, path?}]}` matches them by name and embeds the bytes (tested); with files on disk use `links.relink`.
 - **Right-to-left books:** `file.new {binding: "rightToLeft"}` or `layout.documentSetup {binding}` (page 1 becomes a left page; kept through IDML; tested). `document.inspect` shows it only as the pages' `side`.
 - **Placed files stay linked:** keep them where they are, or `links.embed`. `latex_math.py` keeps its PDFs in the temporary folder, so embed them for a document you're keeping.
+- **Every PDF export embeds the ~2 MB working CMYK profile** (0.23.0), even for one text frame. For screen or e-mail PDFs pass
+  `output: {conversion: "destination", destination: "sRGB IEC61966-2.1"}` (also as `--pdf-options`): that page went from 2.0 MB to 6 KB (tested; PDF/X drops it with a warning). `file.exportJpeg {colorSpace: "cmyk"}` likewise carries a 3 MB profile per file.
+- **Book-wide commands need every chapter closed,** the TOC document included (`file.close` each): `book.paginate`, `book.refreshToc` and Entire Book
+  TOC commands refuse otherwise, and `book.move` blocks `book.exportPdf` until `book.paginate`. Order that works (tested): close all, `book.paginate`,
+  `book.openDocument` the TOC chapter, place the caret, `toc.generate {style}` (a saved TOC style with `scope: "entireBook"`), `file.save`, close it, `book.refreshToc`, `book.exportPdf`.
+- **Built-in guide outdated** (`agents.md`, 0.23.0): it says most commands ignore parameters they don't know. They refuse them, naming what they take, at the top level and inside `chars`/`attrs` (tested).
