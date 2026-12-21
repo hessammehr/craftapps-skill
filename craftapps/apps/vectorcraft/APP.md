@@ -9,7 +9,7 @@ DXF and `.vectorcraft`. Use Illustrator's vocabulary with the person. Read `SKIL
 - **Grouping:** `command.batch` is atomic and one undo step; `edit.undoGroup.begin/end` groups anything, with Python logic between.
 - **More here:** `recipes.md` (tested snippets), `manual-howto.md` (task → tool/menu for teaching), `protocol.md` (methods),
   `tools.py` (TikZ arrows, SVG units). Worked reasoning: the workflows below.
-- **Surface:** `craft.py vectorcraft families`. Sweep of 0.26.0: 1,718 commands, 1,015 run or refuse with a stated reason on a scratch document, 703 skipped for outside effects, none hung. `vectorcraft-cli commands` lists the same commands (plus `file.export`), but it has no window: the 554 marked `"ui": true` (dialogs, panels, tool options) are refused headless.
+- **Surface:** `craft.py vectorcraft families`. Sweep of 0.27.0: 1,739 commands, 1,031 run or refuse with a stated reason on a scratch document, 708 skipped for outside effects, none hung. `vectorcraft-cli commands` lists the same commands (plus `file.export`), but it has no window: the 555 marked `"ui": true` (dialogs, panels, tool options) are refused headless.
 - **Its own guides:** see “VectorCraft's own guides” below before writing a long script.
 
 ## Whole-task recipe (tested)
@@ -158,9 +158,9 @@ vectorcraft-cli commands                                             # the catal
 vectorcraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR   # MCP on stdio: tool command_run {id, params}
 ```
 
-All tested on 0.26.0. `run` prints one JSON result per step and takes `--commands steps.json` for longer scripts; `vectorcraft-cli info FILE` gives a
-file's artboards, object kinds and fonts (missing ones marked) without opening it anywhere, and `thumbnail IN OUT.png` a quick look (from 0.26 a
-document saved with `preview: true` gives it from the stored preview: 0.1 s instead of 1.5 s). `convert … x.vectorcraft --compress` writes it gzipped.
+All tested on 0.27.0. `run` prints one JSON result per step and takes `--commands steps.json` for longer scripts; `vectorcraft-cli info FILE` gives a
+file's artboards, object kinds and fonts (missing ones marked) without opening it anywhere, and `thumbnail IN OUT.png` a quick look (from the stored preview in
+0.1 s; native saves embed one by default from 0.27, `preview: false` leaves it out). `convert … x.vectorcraft --compress` writes it gzipped.
 **Plain `mcp` goes to the person's open VectorCraft window** whenever they have turned on *Preferences › AI Integrations › Let AI agents use this
 window* (off by default; it may also start the app when it is closed). Pass `--headless`, or the roots, which imply it, to keep off the person's app.
 With roots, any read or write outside them is refused ("automation path rejected"). That switch is the person's: `prefs.agents` reads it but refuses
@@ -180,8 +180,30 @@ rather than here:
   `vectorcraft://command/{id}`, `vectorcraft://effect/{id}`, `vectorcraft://object/{id}`.
 - In the app, `learn.list` / `learn.show {tutorial}` return the Learn panel's tutorials as numbered steps: ready-made wording for teaching.
 
-Outdated in the guides (still so on 0.26.0): `variables-bind` says to switch data sets with `dataset.apply`, which does not exist: use
+Outdated in the guides (still so on 0.27.0): `variables-bind` says to switch data sets with `dataset.apply`, which does not exist: use
 `dataset.select`, `dataset.next` or `dataset.prev`.
+
+## New in 0.27 (each tested; `craft.py vectorcraft params <command>` has the details)
+
+- **Dry run:** `command.batch {commands, discard: true}` runs the steps, returns their results, then undoes them and leaves no history step:
+  a way to check a script before committing to it.
+- **Draw without losing the selection:** every `shape.*` takes `select: false`; `shape.drawTrail {commands}` draws several basic shapes as one undo step.
+- **SVG ids and classes for the web:** `document.svgSource` returns `{uid, revision, identity, source}`; send the edited source back with those
+  to `document.editSvgSource`. Only `id`, `class` and the path data of existing objects may change (anything else is refused), and the next edit
+  needs a fresh `svgSource`. The ids and classes come out in `document.export` SVG; `document.find {name}` does not see them.
+- **Centre lines:** `addon.pathtools.centerline {ids, variableWidth?}` turns closed filled paths into round-capped strokes (an outline font to a
+  single-line one). Outlined text is a group, which is refused ("select closed filled paths"): pass its member paths' ids.
+- **Repeater layouts:** `object.repeater.make {geometry: "sunflower"|"spiral"|"concentric"|"alongPath"|…}`; `object.repeater.editSources
+  {action: "add", symbol}` adds a symbol as another source. `object.repeater.options` takes `ids`, while `sources`, `editSources` and
+  `geometry.save|apply|copy|paste` take `id`.
+- **Balanced ragged text:** `text.setFormat {composer: "balanced"}` evens the line lengths of area type.
+- **Fonts, continued:** `document.addGlyphArtboards {characters}` adds one artboard per glyph, named `U+0041`…; the document's first artboard
+  stays unmapped until `document.assignFontGlyphs {indices: [0], characters: "A"}`. `document.auditFontOutlines` lists problems before export.
+  The face's style goes in `setFontSettings {family, features: {style: "regular"|"italic"|"bold"|"boldItalic"}}` (lower case). Then
+  `document.exportFont {format: "csv"|"web"}` (web: a ZIP with WOFF2, WOFF, CSS and an HTML page), `document.exportFontSpecimen {path: "x.pdf"}`,
+  and `document.exportFontCollection {format: "ttc"|"otc"}` across the open drawings of one family. `importFontOutlines` now reads WOFF2.
+- **CMYK halftones:** `object.vectorHalftone {mode: "cmyk", cyanAngle…, magentaVisible: false…}` acts on the selection (it takes no `ids`).
+- **Clip groups survive Ungroup:** `object.ungroup {includeClipGroups: false}` leaves clip groups whole and says so in `warning`.
 
 ## New in 0.26 (each tested; `craft.py vectorcraft params <command>` has the details)
 

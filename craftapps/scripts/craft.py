@@ -769,6 +769,9 @@ def main(argv):
         iso, roots = _pop(args, "--isolated"), []
         while "--roots" in args:
             roots.append(_flag(args, "--roots"))
+        if args and args[0].startswith("-"):  # `launch --help` once started the app with the real profile
+            print("usage: craft.py APP launch [--isolated] [--port P] [--roots DIR] [FILE]")
+            return 0 if args[0] in ("-h", "--help") else 2
         pr(launch(c, iso, c.port, args[0] if args else None, roots or None))
     elif cmd == "wait":
         return cmd_wait(c, _flag(args, "--timeout", 300.0, float), _flag(args, "--on"))
