@@ -7,10 +7,10 @@ Render Queue writing H.264, HEVC, AV1, ProRes, WebM, GIF, image sequences, EXR a
 (XML, FCPXML, OTIO, EDL, AAF) interchange; and After Effects scripting (ExtendScript, ScriptUI). Projects are `.ecproj` files that point at
 the footage where it lies. Use After Effects' vocabulary with the person. Read `SKILL.md` first; this file is what is specific to EffectCraft.
 
-- **Port:** only with `--control PORT` (or `EFFECTCRAFT_CONTROL_PORT`). **No authentication**: anything on this machine can drive an app
-  started that way, so open it only while you use it. An app the person started from the Dock has no port. (The online
-  `control-protocol.md` and `agents.md` run ahead of the release: they describe a token sign-in from `control/<port>.token` and an
-  agents channel that 0.26.0 doesn't have; it answered with no token.)
+- **Port:** only with `--control PORT` (or `EFFECTCRAFT_CONTROL_PORT`). An app the person started from the Dock has no port. **From 0.27.0
+  each connection signs in first** (`auth {token}`, else "authentication required" and the connection closes) with the token the launch
+  writes to `<settings>/control/<port>.token` (`~/Library/Application Support/EffectCraft/control/`, or the isolated profile);
+  `craft.py` does this itself (tested 0.27.0). Quit the instance when done all the same.
 - **Focus:** started with `--control` it opens behind the person's windows without taking the keyboard, skips crash recovery, the Home
   screen and the update check. No file roots: it reads and writes any path.
 - **One project per window.** `status` → `document` is the project's path ("Untitled project" before a save), `comp` the active comp's id
@@ -18,9 +18,11 @@ the footage where it lies. Use After Effects' vocabulary with the person. Read `
 - **Grouping:** `engine.batch {steps: [{command, params}], label}` (what `c.batch` sends) is atomic, rolls everything back on a failure, and
   is one undo step under its label. Inside it **`$1` is the first step's result** (1-based; `c.seq` counts from `$0`). Each other command is
   its own undo step; `project.summary` → `undo` lists them, `edit.history.list` gives the tree.
-- **Surface:** `craft.py effectcraft families`. Sweep of 0.26.0: 766 commands, 543 run or refuse with a stated reason on a scratch comp, 223 skipped for outside effects (VR environments for memory, below), none hung.
-- **Isolation:** `EFFECTCRAFT_CONFIG_DIR` holds preferences, workspaces, shortcuts and logs, so `launch --isolated` touches nothing of the
-  person's (checked: no folder appeared in `~/Library/Application Support`).
+- **Surface:** `craft.py effectcraft families`. Sweep of 0.27.0: 770 commands, 547 run or refuse with a stated reason on a scratch comp, 223 skipped for outside effects (VR environments for memory, below), none hung.
+- **Isolation:** `EFFECTCRAFT_CONFIG_DIR` holds preferences, workspaces, shortcuts, logs, the control token and MCP auto-saves, so
+  `launch --isolated` leaves the person's settings alone. **Not the disk cache**: every instance shares
+  `~/Library/Caches/EffectCraft/Disk Cache` (`cache.diskStats` → `folder`), and `edit.purge {what: "disk"|"all"}` empties the person's
+  (tested 0.27.0: 17,267 entries gone). It's only a render cache, but don't purge it in a test.
 
 ## How a project works
 
@@ -45,6 +47,8 @@ in comp seconds, `parent`, `trackMatte`, `blendMode`, `switches`). `craft.py eff
   `file.import {paths, sequence: true}` takes a numbered run as one image sequence. After an open the app checks footage in the background
   (`jobs.list`). A PhotoCraft `.pcraft` imports as it is (tested 0.26.0): flattened by default, and with `importAs: "composition"` as a
   comp with one canvas-sized footage layer per PhotoCraft layer (saved pixels: masks and effects aren't rebuilt, a warning says so).
+- **Colour:** an Interpret Footage `colorProfile` (`file.interpretFootage`) changes the picture only once `file.projectSettings` sets a
+  `workingSpace`, as in After Effects; HLG footage is the exception (its Tone Map HDR acts in any project) (tested 0.27.0).
 - **Rendering:** `render.frame {comp?, time?, path, max_side?}` writes one PNG of the comp as rendered, whatever the viewer shows (what
   `c.render` uses). Movies go through the Render Queue: `renderQueue.add {comp?, output, format?}` then `renderQueue.render {wait: true}`
   (what `c.export` does for .mp4/.mov/.webm/.gif/.wav; .png/.psd/.exr export one frame, .json/.lottie Lottie).
@@ -118,11 +122,12 @@ craft.py effectcraft dialog ok | cancel                                  # dialo
 craft.py effectcraft shot win.png                                        # ui.screenshot {path, panel?, id?}: the window, a panel or a control
 ```
 
-Tested on 0.26.0: a layer selected by clicking its Timeline row or the layer in the viewer (a click on empty comp deselects). **`ui.drag`
-doesn't drag in 0.26.0**: it presses at `from` and the motion never arrives (a layer and a transform handle in the viewer, a layer bar and
-the work-area end stayed put; a ruler scrub landed on the press point), with no error. Use commands instead (`prop.set`, `time.set`,
-`layer.timing`, `comp.workArea`). In 0.25.1 a 60 px viewer drag moved the layer 47 px as one undo step. New Composition opened from the menu, its name and width typed (Lock Aspect changed the height too), OK clicked: one undo
-step. Solid Settings opened, a name typed, Cancel clicked: nothing created.
+Tested on 0.26.0: a layer selected by clicking its Timeline row or the layer in the viewer (a click on empty comp deselects). `ui.drag`
+works again in 0.27.0 (it did nothing in 0.26.0): a 40-point viewer drag at 200 % moved the layer 20 px and a layer bar dragged to
+`ui.timeline.locate {layer, time: 1.5}` moved it 0.5 s, each one undo step. New Composition opened from the menu, its name and width typed
+(Lock Aspect changed the height too), OK clicked: one undo step. Solid Settings opened, a name typed, Cancel clicked: nothing created.
+**A dialog lists no element ids while the window is covered** (0.27.0: Solid Settings gave `elements: []`, so `dialog set` failed):
+`craft.py effectcraft front` first, then `dialog`.
 
 `ui.inspect` gives `activeComp`, `selectedLayers`, `selectedKeys`, `time`, `playing`, `dialog` and `ui` (each panel's state: `tool`,
 `workspace`, `focused`, `viewer`, `timeline`…); `ui.set` changes the tool, workspace, viewer zoom and resolution, and the Timeline's zoom and
@@ -149,13 +154,18 @@ open layers. `ui.viewer.hit` and `ui.timeline.locate {layer, time?}` map the oth
 `scriptui.fileDialog {id, paths}` answers one (`null` = Cancel), its reply carrying the script's result. Scripts read only inside the saved
 project's folder and write nothing unless `prefs.set {key: "scripting.allowScriptsWriteFiles", value: true}`: ask before turning that on.
 
+Several controllers at once (0.27.0, tested): `edit.undo` / `edit.redo` / `edit.history.goto` (MCP `undo`, `redo`, `history`) take
+`expect: <state id from edit.history.list>` and refuse, changing nothing, when another edit came first. `keys.delete`, `keys.interpolation`
+and `keys.velocity` take `keys: [{layer, path, time | index}]` instead of the selection; the `renderQueue.*` setters take `items: [ids]`
+and `renderQueue.add` `comps: [...]`; `renderQueue.progress` reads a background render.
+
 `editor.state`, `app.capabilities`, `jobs.list`, `command.describe {command}` (params and JSON Schema) and `journal.export` (the session as a
 replay script) help while scripting. Control methods beyond commands: grep `craft.py effectcraft docs` for `| \`ui.`.
 
 ## Headless
 
 `effectcraft-cli` ships separately on macOS (`effectcraft-cli-<ver>-macos-universal.zip` in the GitHub release), installed at
-`~/.local/bin/effectcraft-cli` by `update_craft_cli.py effectcraft`. Its catalogue is the app's (766 commands in 0.26.0).
+`~/.local/bin/effectcraft-cli` by `update_craft_cli.py effectcraft`. Its catalogue is the app's (770 commands in 0.27.0).
 
 ```bash
 effectcraft-cli exec comp.new --params '{"name":"Main","width":1280,"height":720}' --empty --save-as main.ecproj
@@ -163,32 +173,38 @@ effectcraft-cli run --commands steps.json --empty --save-as main.ecproj   # [{"c
 effectcraft-cli set Main '#1' transform/position '[100,360]' --time 0 main.ecproj --save    # '#1' = the top layer (an empty comp has none)
 effectcraft-cli render-frame main.ecproj --time 1 --max-side 640 --out f.png --json
 effectcraft-cli render main.ecproj --comp Main --out main.mp4             # the Render Queue, headless
-effectcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, in-process: no window
+effectcraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR   # MCP on stdio, in-process: no window
 effectcraft-cli script build.jsx --save-as main.ecproj                    # After Effects scripts; starts empty, prints writeLn output; refused under mcp roots
 effectcraft-cli replay repro.jsonl --json                                 # replays a `journal.export {path}` script; exit 1 at a failed step
 effectcraft-cli render-frame --template lt.ectemplate --values v.json --out f.png   # one instance of an `essential.exportTemplate` file; also `render`
 ```
 
-All tested on 0.26.0: frames and a 48-frame H.264 render checked, `set` moved the layer as expected, `script` built a keyed comp, a
+All tested on 0.27.0: frames and a 48-frame H.264 render checked, `set` moved the layer as expected, `script` built a keyed comp, a
 session's `journal.export` replayed, a template rendered with `{"title": "John Smith", "Fade": 50}` (control names, case ignored; an
-unknown name fails before rendering and lists the controls), and `render` flags for HEVC, AV1, WebM, ProRes 4444, EXR and image sequences
-checked with ffprobe and file headers. **`render --keyint N` is ignored in 0.26.0** (HEVC and AV1 came out with one keyframe, the same bytes
-as without it): use `run … renderQueue.add '{"comp", "output", "format", "keyframeInterval": N}' renderQueue.render '{"wait": true}'`,
-which keyed every N frames. Each run opens the **demo project** unless given a project or `--empty` (`mcp` starts empty).
-Headless renders use little memory, but keep the VR caveat under Pitfalls in mind there too. `--bridge PORT` (and `mcp --bridge`) drive a
-running app instead: don't use it on the person's app without asking.
+unknown name fails before rendering and lists the controls), and `render` flags for HEVC, AV1, WebM, ProRes, EXR and image sequences
+checked with ffprobe and file headers. **`render --keyint N` is ignored** (0.26.0 and 0.27.0: HEVC and AV1 came out with one keyframe): use `run … renderQueue.add '{"comp", "output", "format", "keyframeInterval": N}' renderQueue.render '{"wait": true}'`,
+which keyed every N frames. Each run opens the **demo project** unless given a project or `--empty` (`mcp` starts empty). **From 0.27.0 `render` refuses
+missing or unreadable footage** (exit 1, naming the file) unless `--allow-missing`, and effects that aren't installed unless
+`--allow-missing-effects`; `renderQueue.render` takes `allowMissing` (default true in the app, false in the CLI and MCP).
+`render-frame` checks neither: it renders the gap with only a log warning.
+Headless renders use little memory, but keep the VR caveat under Pitfalls in mind there too. `--bridge PORT` (deprecated in 0.27.0) drives a
+running app instead, reading `<settings>/control/PORT.token` (for an isolated instance set `EFFECTCRAFT_CONFIG_DIR` to its profile;
+tested): don't use it on the person's app without asking.
 
-**MCP** (27 tools, all run on 0.26.0; its `initialize` instructions and each tool's description are the built-in guide, and
+**MCP** (28 tools, all run on 0.26.0, `agent_folders` and `expect` on 0.27.0; its `initialize` instructions and each tool's description are the built-in guide, and
 `effectcraft://document` / `effectcraft://commands` are its two resources): `execute_command {command, params}` (= `command_run {id, params}`),
 `batch` (atomic, `$1.layer`), `command_batch` (per-step results, no rollback), `add_effect {layer, effect, values}`, `set_property`,
 `add_keyframe {keys, interpolation, timeBase}`, `get_comp`, `get_layer`, `save_project`, `history {goto}`, and
 `render_frame {time, path, max_side}`, which with `times: [0, 1, 2]` returns one labelled contact sheet: the quickest check of an animation.
-- With roots, reads and writes outside them are refused, and so are `run_script` and `script_ui`.
+- **Always pass `--headless` (0.27.0).** Plain `mcp` works in the person's open EffectCraft window when the ArtCraft Launcher's
+  Settings > AI agents switch lets agents in, and with EffectCraft closed does what that setting (or `--when-closed launch|headless|error`)
+  says, which can start the app. With the switch off, `--when-closed error` and `headless` both gave a windowless session (tested).
+- **Give both roots.** With roots, reads and writes outside them are refused, and so are `run_script` and `script_ui`. From 0.27.0 a
+  headless session **without** roots refuses every read and write too (`save_project`, `render_frame` path, `open_project`: "outside the
+  automation roots (… roots: none)") and scripts; `agent_folders` shows what's allowed.
 - `mcp --autosave` checkpoints the project after every edit into `<settings folder>/EffectCraft Auto-Save/MCP/<session>/` (the person's
-  `~/Library/Application Support/EffectCraft` unless `EFFECTCRAFT_CONFIG_DIR` is set); `initialize` and `get_project.autosave` name the file.
-- **Plain `mcp` is headless in 0.26.0** and `--headless` is refused as an unknown option. The online `agents.md` describes a later build in
-  which plain `mcp` works in the person's open window when the ArtCraft Launcher lets agents in (and may start the app), with `--headless`
-  to prevent it: read `effectcraft-cli --help` after an update, and until then pass `--empty` or a project.
+  `~/Library/Application Support/EffectCraft` unless `EFFECTCRAFT_CONFIG_DIR` is set: set it in tests); `initialize` and
+  `get_project.autosave` name the file.
 
 ## Teaching fundamentals
 
@@ -208,19 +224,18 @@ indicator and change the value to add keyframes; F9 is Easy Ease. Effects come f
   edge. `box: [x, y, w, h]` makes paragraph text instead.
 - **Footage comes in at its own pixel size**: scale it (`transform/scale`) or `layer.transform {op: "fit"}`.
 - **`layer.transform` is Reset/Center/Fit/Flip only**; values go through `prop.set` with a path.
-- **`ui.drag` does nothing in 0.26.0** beyond the press at `from`, and returns no error (in 0.25.1 a 60 px viewer drag moved 47 px):
-  read back after any GUI drag, and set values with `prop.set`.
-- **No authentication on the port.** Quit the instance when done.
+- **Read back after any GUI drag**: `ui.drag` returns no error when it misses (in 0.26.0 it never moved anything).
 - **Never play** (`playback.*`, `ui.playback`, `playback.scrubAudio`) in an automated run, and don't run `roto.model.select`,
   `face.model.select` or `contentFill.*` casually: they may download models or write generated footage next to the project.
 - **Quitting:** the control method `app.quit` shows Save / Don't Save / Cancel (`dialog.unsaved.*`) for a modified project unless
-  `{"force": true}`; `ui.click {id: "dialog.unsaved.dontSave"}` then quits (tested 0.26.0, in a fresh instance whose window had never been
+  `{"force": true}`; `ui.click {id: "dialog.unsaved.dontSave"}` then quits (tested 0.27.0 and 0.26.0, in a fresh instance whose window had never been
   used too). In 0.25.1 that fresh-window dialog had no element ids: if `dialog` lists none, `dialog cancel`, then `app.quit {"force": true}`.
 - **Memory: `comp.vr.createEnvironment` can run away.** Called with no params after a long session of edits (a command sweep over a
   project with footage, a stuck dialog open), it took the app from 1.5 GB to 51 GB in about 10 s, and to ~65 GB the first time, which
   ran a 16 GB Mac out of memory (0.24.1). Alone on a fresh comp it used 0.2–1.5 GB, so the trigger isn't pinned down; in 0.25.1, alone
   in a fresh instance, it built the eight comps (six faces, cube map, 2048×1024 output) in 5 ms and the app stayed at 261 MB for 15 s;
-  in 0.26.0, the same in 3 ms, 293 MB rising to 640 MB and settling near 560 MB over 30 s. It hasn't been retried mid-sweep. Don't build VR environments
+  in 0.26.0, the same in 3 ms, 293 MB rising to 640 MB and settling near 560 MB over 30 s; in 0.27.0, 5 ms, 296 MB rising to 1.6 GB
+within 4 s and flat there for 80 s (the 2048×1024 output comp became active in the viewer). It hasn't been retried mid-sweep. Don't build VR environments
   casually: pass `comp` and a small `size`, close dialogs first, and watch the app's memory (`top -l1 -stats pid,mem -pid PID`; `ps` RSS
   misses most of it). The app's own crash report sampled only 3.6 GB of the 65.
 - **`camera.orbit` / `pan` / `dolly` `cursor` isn't a surface pick** (tested 0.26.0): the pivot is the point under that comp pixel on the

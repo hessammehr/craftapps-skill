@@ -190,6 +190,11 @@ class Craft:
             p = Path(d) / auth["key_file"].format(port=self.port)
             if not p.exists() and not prof.exists():
                 raise CraftError(f"{self.m['name']}: no control key at {p}. Start it with `craft.py {self.app} launch`.")
+        elif auth.get("profile_token"):  # <settings>/control/<port>.token (EffectCraft); an isolated launch notes its profile folder
+            prof = CACHE / f"{self.app}-{self.port}.profile"
+            p = Path(prof.read_text().strip()) / auth["profile_token"].format(port=self.port) if prof.exists() else None
+            if not (p and p.exists()):
+                p = Path(_path(auth["token_dir"][PLATFORM])) / f"{self.port}.token"
         else:
             p = Path(self._token_file) if self._token_file else CACHE / f"{self.app}.token"
         if not p.exists():
@@ -576,10 +581,10 @@ def launch(c: Craft, isolated=False, port=None, file=None, roots=None) -> dict:
         prof = tempfile.mkdtemp(prefix=f"craft-{m['id']}-profile-")
         env[m["profile_env"]] = prof
         info["profile"] = prof
-        if m.get("auth", {}).get("kind") == "key_file":  # its key file is written in this profile
+        if m.get("auth", {}).get("kind") == "key_file" or m.get("auth", {}).get("profile_token"):  # its key or token file is written in this profile
             CACHE.mkdir(parents=True, exist_ok=True)
             (CACHE / f"{m['id']}-{port}.profile").write_text(prof)
-    elif m.get("auth", {}).get("kind") == "key_file":
+    elif m.get("auth", {}).get("kind") == "key_file" or m.get("auth", {}).get("profile_token"):
         (CACHE / f"{m['id']}-{port}.profile").unlink(missing_ok=True)
     if m.get("auth", {}).get("kind") == "env_token":  # a fresh token per launch, in the app's environment only
         tok = secrets.token_hex(32)
