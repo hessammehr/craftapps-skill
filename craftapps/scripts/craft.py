@@ -104,7 +104,11 @@ def find_process(m: dict) -> dict | None:
     found = []
     for pid, args in _processes():
         a = args.replace("\\", "/")
-        if a.startswith(binary.replace("\\", "/")) or a.lower().split(" ")[0].rsplit("/", 1)[-1] == base:
+        b = binary.replace("\\", "/")
+        if a.startswith(b) or a.lower().split(" ")[0].rsplit("/", 1)[-1] == base:
+            rest = a[len(b):] if a.startswith(b) else a.partition(" ")[2]
+            if re.match(r"\s*--cli(\s|$)", rest):  # a command-line or MCP helper run from the app's binary: it has no window
+                continue
             port = re.search(r"--control[= ](\d+)", args)
             tok = re.search(r"--control-token-file[= ](\S+)", args)
             info = {"pid": pid, "port": int(port.group(1)) if port else None, "token_file": tok.group(1) if tok else None}
@@ -114,6 +118,19 @@ def find_process(m: dict) -> dict | None:
             found.append(info)
     # an instance with a control port is the one we can talk to
     return next((f for f in found if f["port"]), found[0] if found else None)
+
+
+def _published_port(m: dict, pid: int) -> int | None:
+    """The port this process published as <port>.pid beside its token (SolidCraft), when its command line doesn't name one."""
+    auth = m.get("auth", {})
+    folder = _path(auth.get("token_dir", {}).get(PLATFORM)) if auth.get("port_file") else None
+    for f in Path(folder).glob("*.pid") if folder else ():
+        try:
+            if f.stem.isdigit() and f.read_text().strip() == str(pid):
+                return int(f.stem)
+        except OSError:
+            continue
+    return None
 
 
 def _read_control(path) -> dict:
@@ -763,8 +780,9 @@ def main(argv):
             m = manifest(app)
             b = _path(m["binary"].get(PLATFORM)) or ""
             proc = find_process(m)
+            port = (proc["port"] or _published_port(m, proc["pid"])) if proc else "-"
             print(f"{m['name']:<14} {m['kind']:<40} installed={'yes' if os.path.exists(b) or not os.path.isabs(b) else 'no':<4}"
-                  f" running={'pid ' + str(proc['pid']) if proc else 'no'} port={proc['port'] if proc else '-'}")
+                  f" running={'pid ' + str(proc['pid']) if proc else 'no'} port={port}")
         return 0
     app, cmd, args = argv[0], (argv[1] if len(argv) > 1 else "status"), argv[2:]
     c = Craft(app, port=_flag(args, "--port", None, int))

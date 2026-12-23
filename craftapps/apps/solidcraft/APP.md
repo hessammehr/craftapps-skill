@@ -5,6 +5,9 @@ features, weldments, motion studies and rendering. Read `SKILL.md` first; this f
 
 - **Port:** on by default, whatever launched it: 27878 or the next free port, published in `control/current.port`. `craft.py` finds it, and the token.
   So you can usually attach to the person's session with no relaunch. A launch with `--control` doesn't take the foreground.
+- **Helper process:** an MCP client with SolidCraft configured (Claude, for one) keeps `SolidCraft --cli mcp` running. It has no window of its own, and
+  `craft.py` skips it. Its tools connect to the open window if there is one, so treat them as acting on the person's design; with no window open they
+  work in a headless session the person can't see. For live work, launch the app first. It can also make SolidCraft's updater say the app is running.
 - **Auth:** a per-launch token, read from `control/<port>.token` next to `current.port`.
 - **Grouping:** `engine.batch` (`c.batch`) rolls everything back on failure (at most 10,000 commands); each step stays its own undo entry.
   `edit.checkpoint` (no name: keep the id it returns) → `edit.restore_checkpoint` returns to a point, undo history included (`solidcraft-editing`
